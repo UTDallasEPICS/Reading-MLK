@@ -263,7 +263,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
 
                 <label for="tos" class="text-sm text-[#5c6475]">
                   I agree to the
-                  <a ref="waiverTrigger" href="/terms" class="text-[#0d1735] font-bold hover:underline"
+                  <a ref="waiverTrigger" href="/terms" class="text-[#0d1735] font-bold underline hover:text-blue-700"
                   @click.prevent="showTos = true">Release and Waiver of Liability</a>
                 </label>
               </div>
