@@ -119,7 +119,7 @@ onMounted(() => {
       <div class="history-header">
         <h3 class="history-title">{{ editingFormId ? 'Editing Form' : 'Build New Form' }}</h3>
         <button class="btn-indigo" @click="builderSubTab = 'history';">
-            {{ "Published Forms History" }}
+            {{ "Back" }}
           </button>
       </div>
 
@@ -273,11 +273,11 @@ onMounted(() => {
             >Cancel</button>
           </template>
           <template v-else>
+            <button class="btn-indigo preview-cancel-btn" @click="publishForm">Publish Form</button>
             <button
               class="btn-ghost preview-cancel-btn"
               @click="formTitle = ''; questions = defaultQuestions(); builderSubTab = 'history'"
             >Discard</button>
-            <button class="btn-indigo preview-cancel-btn" @click="publishForm">Publish Form</button>
           </template>
 
           <div class="preview-list">
