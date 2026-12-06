@@ -525,15 +525,15 @@ export const useCoach = () => {
   const announcementSubTab = useState<'creation' | 'history'>('announcementSubTab', () => 'creation')
 
   const announcements = useState<any[]>('announcements', () => [
-    { id: 1, title: 'Summer Reading Challenge!', content: 'Log 20 books this month to win a Super Sage badge!', icon: '🌟', startDate: '2026-03-01', endDate: '2026-03-31', weekStart: '2026-03-02', day: 'Monday'    },
-    { id: 2, title: 'New Badges Available',       content: 'Check the shop for new limited edition themes.',     icon: '🎉', startDate: '2026-03-05', endDate: '',           weekStart: '2026-03-02', day: 'Thursday'  },
-    { id: 3, title: 'Friday Game Night',          content: 'Join us in the library for board games and snacks!', icon: '🎲', startDate: '2026-03-06', endDate: '',           weekStart: '2026-03-02', day: 'Friday'    },
-    { id: 4, title: 'Week 10 Progress',           content: 'You are doing amazing! Keep up the streak.',         icon: '📈', startDate: '2026-03-09', endDate: '',           weekStart: '2026-03-09', day: 'Monday'    },
-    { id: 5, title: 'Author Visit',               content: 'Virtual session this Wednesday at 10 AM.',           icon: '✍️', startDate: '2026-03-11', endDate: '',           weekStart: '2026-03-09', day: 'Wednesday' },
+    { id: 1, title: 'Summer Reading Challenge!', content: 'Log 20 books this month to win a Super Sage badge!', icon: '', startDate: '2026-03-01', endDate: '2026-03-31', weekStart: '2026-03-02', day: 'Monday'    },
+    { id: 2, title: 'New Badges Available',       content: 'Check the shop for new limited edition themes.',     icon: '', startDate: '2026-03-05', endDate: '',           weekStart: '2026-03-02', day: 'Thursday'  },
+    { id: 3, title: 'Friday Game Night',          content: 'Join us in the library for board games and snacks!', icon: '', startDate: '2026-03-06', endDate: '',           weekStart: '2026-03-02', day: 'Friday'    },
+    { id: 4, title: 'Week 10 Progress',           content: 'You are doing amazing! Keep up the streak.',         icon: '', startDate: '2026-03-09', endDate: '',           weekStart: '2026-03-09', day: 'Monday'    },
+    { id: 5, title: 'Author Visit',               content: 'Virtual session this Wednesday at 10 AM.',           icon: '', startDate: '2026-03-11', endDate: '',           weekStart: '2026-03-09', day: 'Wednesday' },
   ])
 
   const newAnnouncement = useState<any>('newAnnouncement', () => ({
-    title: '', content: '', icon: '🌟',
+    title: '', content: '', icon: '',
     startDate: new Date().toISOString().split('T')[0],
     endDate: '', weekStart: monStr, day: 'Monday',
   }))
@@ -559,7 +559,7 @@ export const useCoach = () => {
     if (!na.title || !na.content) { alert('Please fill in title and message!'); return }
     announcements.value.push({ id: Date.now(), ...JSON.parse(JSON.stringify(na)) })
     newAnnouncement.value = {
-      title: '', content: '', icon: '🌟',
+      title: '', content: '', icon: '',
       startDate: new Date().toISOString().split('T')[0],
       endDate: '', weekStart: monStr, day: 'Monday',
     }

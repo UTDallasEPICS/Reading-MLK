@@ -57,9 +57,9 @@ function parseContent (raw: any): { icon: string; title: string; body: string } 
   if (raw && typeof raw === 'object') return raw as { icon: string; title: string; body: string }
   if (typeof raw === 'string') {
     try { return JSON.parse(raw) as { icon: string; title: string; body: string } }
-    catch { return { icon: '📢', title: raw, body: '' } }
+    catch { return { icon: '', title: raw, body: '' } }
   }
-  return { icon: '📢', title: '', body: '' }
+  return { icon: '', title: '', body: '' }
 }
 
 //fmtDate - converts ISO string to a short, human-readable date e.g. "Apr 12, 2026"

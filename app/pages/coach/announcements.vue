@@ -3,9 +3,7 @@ import { getUserErrorMessage } from '~/utils/user-error'
 definePageMeta({ ssr: false, layout: "coach" })
 
 //Import watch to see when tab switches between history and create
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
-import data from '@emoji-mart/data'
-import { Picker } from 'emoji-mart'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 
 //Props receive array of existing announcements
 const props = defineProps({
@@ -25,45 +23,10 @@ const todayStr = new Date().toISOString().split('T')[0]
 const form = reactive({
   title: '',
   content: '',
-  icon: '🌟',
+  icon: '',
   startDate: todayStr,
   endDate: ''
 })
-
-//Emoji picker state
-const showEmojiPicker = ref(false)
-const emojiTriggerRef = ref<HTMLElement | null>(null)
-const pickerContainerRef = ref<HTMLElement | null>(null)
-let pickerInstance: any = null
-
-function onEmojiSelect(emoji: any) {
-  form.icon = emoji.native
-  showEmojiPicker.value = false
-}
-
-function onDocumentClick(e: MouseEvent) {
-  if (emojiTriggerRef.value && !emojiTriggerRef.value.contains(e.target as Node)) {
-    showEmojiPicker.value = false
-  }
-}
-watch(showEmojiPicker, (open) => {
-  if (open) {
-    document.addEventListener('mousedown', onDocumentClick)
-    
-    // Initialize picker lazily the first time it opens
-    if (!pickerInstance && pickerContainerRef.value) {
-      pickerInstance = new Picker({
-        data,
-        onEmojiSelect: onEmojiSelect,
-        theme: 'light'
-      })
-      pickerContainerRef.value.appendChild(pickerInstance as any)
-    }
-  } else {
-    document.removeEventListener('mousedown', onDocumentClick)
-  }
-})
-onUnmounted(() => document.removeEventListener('mousedown', onDocumentClick))
 
 //Announcement history storage
 const allAnnouncements = ref<any[]>([])
@@ -81,9 +44,9 @@ function parseContent (raw: any): { icon: string; title: string; body: string } 
   //Legacy records: raw is a JSON string — parse it back to an object
   if (typeof raw === 'string') {
     try { return JSON.parse(raw) as { icon: string; title: string; body: string } }
-    catch { return { icon: '📢', title: raw, body: '' } }  // malformed — show string as title
+    catch { return { icon: '', title: raw, body: '' } }
   }
-  return { icon: '📢', title: '', body: '' }
+  return { icon: '', title: '', body: '' }
 }
 
 //Checks if announcement is active
@@ -185,7 +148,6 @@ async function postAnnouncement () {
 
     //Build a plain JSON object for the `content` field
     const content = {
-      icon: form.icon,
       title: form.title,
       body: form.content
     }
@@ -205,7 +167,6 @@ async function postAnnouncement () {
     emit('add', {
       title: form.title,
       content: form.content,
-      icon: form.icon,
       startDate: form.startDate,
       endDate: form.endDate,
       weekStart: '',
@@ -215,7 +176,6 @@ async function postAnnouncement () {
     //Reset form fields after successful submission
     form.title = ''
     form.content = ''
-    form.icon = '🌟'
     form.startDate = todayStr
     form.endDate = ''
   } catch (e) {
@@ -289,25 +249,6 @@ async function postAnnouncement () {
                       placeholder="e.g., Book Fair Next Week!"
                       class="flex-grow text-lg font-medium text-gray-800 border-2 border-gray-50 rounded-lg px-5 py-3 focus:border-indigo-500 focus:outline-none transition"
                     />
-                    <!-- Emoji picker trigger + emoji-mart popup -->
-                    <div class="relative shrink-0" ref="emojiTriggerRef">
-                      <!-- Trigger: displays selected emoji, toggles picker -->
-                      <button
-                        type="button"
-                        @click.stop="showEmojiPicker = !showEmojiPicker"
-                        class="w-14 h-14 text-2xl flex items-center justify-center rounded-lg border-2 border-gray-100 hover:border-indigo-300 transition bg-white shadow-sm"
-                        title="Choose emoji"
-                      >{{ form.icon }}</button>
-
-                      <!-- emoji-mart Picker popup -->
-                      <div
-                        v-show="showEmojiPicker"
-                        class="absolute top-full mt-2 left-0 z-50 shadow-2xl rounded-2xl overflow-hidden"
-                        @mousedown.stop
-                      >
-                        <div ref="pickerContainerRef"></div>
-                      </div>
-                    </div>
                   </div>
                 </div>
 
@@ -337,7 +278,7 @@ async function postAnnouncement () {
                         v-if="form.endDate"
                         @click="form.endDate = ''"
                         class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-300 hover:text-red-400"
-                      >✕</button>
+                        aria-label="Clear end date">Clear</button>
                     </div>
                   </div>
                 </div>
@@ -374,7 +315,6 @@ async function postAnnouncement () {
               </h4>
               <div class="bg-white p-6 rounded-[2.5rem] border border-gray-100 shadow-xl flex gap-6 items-start">
                 <div class="p-4 bg-indigo-50 rounded-2xl text-4xl shrink-0 border border-indigo-100 shadow-sm flex items-center justify-center min-w-[80px] min-h-[80px]">
-                  {{ form.icon }}
                 </div>
                 <div class="flex-grow mt-1">
                   <div class="flex flex-col gap-1 mb-3">
@@ -442,10 +382,6 @@ async function postAnnouncement () {
                   :key="ann.id"
                   class="p-5 rounded-xl border-2 shadow-sm flex gap-5 items-start transition group relative overflow-hidden bg-white border-indigo-200 shadow-indigo-100 hover:border-indigo-400"
                 >
-                  <!-- Icon cell -->
-                  <div class="p-4 rounded-xl text-3xl shrink-0 border shadow-sm transition group-hover:scale-110 flex items-center justify-center min-w-[80px] min-h-[80px] bg-indigo-50 border-indigo-100">
-                    {{ parseContent(ann.content).icon }}
-                  </div>
 
                   <!-- Body -->
                   <div class="flex-grow mt-1">
@@ -468,7 +404,7 @@ async function postAnnouncement () {
                           @click="deleteAnnouncement(ann.id)"
                           class="ml-1 text-gray-300 hover:text-red-500 transition-colors duration-200"
                           title="Delete announcement"
-                        >✕</button>
+                        aria-label="Delete announcement">Delete</button>
                       </div>
                     </div>
                     <p class="text-gray-500 font-medium leading-relaxed mt-2" v-if="parseContent(ann.content).body">
@@ -501,9 +437,7 @@ async function postAnnouncement () {
                   class="p-5 rounded-xl border-2 shadow-sm flex gap-5 items-start transition group relative overflow-hidden bg-gray-50 border-gray-100 opacity-70 hover:opacity-100 grayscale-[0.3]"
                 >
                   <!-- Icon -->
-                  <div class="p-4 rounded-xl text-3xl shrink-0 border shadow-sm transition group-hover:scale-110 flex items-center justify-center min-w-[80px] min-h-[80px] bg-gray-100 border-gray-200">
-                    {{ parseContent(ann.content).icon }}
-                  </div>
+                  <div class="p-4 rounded-xl shrink-0 border shadow-sm transition group-hover:scale-110 flex items-center justify-center min-w-[80px] min-h-[80px] bg-gray-100 border-gray-200 text-xs font-bold text-gray-500">Announcement</div>
 
                   <!-- Body -->
                   <div class="flex-grow mt-1">
@@ -526,7 +460,7 @@ async function postAnnouncement () {
                           @click="deleteAnnouncement(ann.id)"
                           class="ml-1 text-gray-300 hover:text-red-500 transition-colors duration-200"
                           title="Delete announcement"
-                        >✕</button>
+                        aria-label="Delete announcement">Delete</button>
                       </div>
                     </div>
                     <p class="text-gray-500 font-medium leading-relaxed mt-2" v-if="parseContent(ann.content).body">

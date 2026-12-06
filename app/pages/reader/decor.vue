@@ -199,7 +199,7 @@ async function applyItem(item: any) {
         <div class="text-center animate-shop-pop">
           <div class="text-8xl mb-4">✨</div>
           <h2 class="font-heading text-4xl font-black text-white drop-shadow-lg">{{ showShopCelebration }}</h2>
-          <p class="text-2xl text-white/80 font-bold drop-shadow-md mt-2">Unlocked! 🎉</p>
+          <p class="text-2xl text-white/80 font-bold drop-shadow-md mt-2">Unlocked!</p>
         </div>
       </div>
     </Transition>

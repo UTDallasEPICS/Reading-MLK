@@ -441,7 +441,7 @@ onMounted(async () => {
 
       <div class="progress-controls">
         <div class="search-box">
-          <span class="search-icon">🔍</span>
+          <span class="search-icon" aria-hidden="true"></span>
           <input
             v-model="searchStudent"
             type="text"
