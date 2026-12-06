@@ -70,7 +70,12 @@ const toDate = (value: unknown, fieldName: string, required = true): Date | null
       const [, year, month, day] = dateOnlyMatch
       const parsed = new Date(Number(year), Number(month) - 1, Number(day))
 
-      if (Number.isNaN(parsed.getTime())) {
+      if (
+        Number.isNaN(parsed.getTime()) ||
+        parsed.getFullYear() !== Number(year) ||
+        parsed.getMonth() !== Number(month) - 1 ||
+        parsed.getDate() !== Number(day)
+      ) {
         throw createError({ statusCode: 400, statusMessage: `${fieldName} must be a valid date` })
       }
 
@@ -112,6 +117,32 @@ const toOptionalJson = (value: unknown) => {
 }
 
 const formatIsoDate = (value: Date | null | undefined) => (value ? value.toISOString() : null)
+
+const formatLocalYmd = (value: Date) => {
+  const year = value.getFullYear()
+  const month = String(value.getMonth() + 1).padStart(2, '0')
+  const day = String(value.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const assertNotPast = (date: Date, fieldName: string) => {
+  if (formatLocalYmd(date) < formatLocalYmd(new Date())) {
+    throw createError({ statusCode: 400, statusMessage: `${fieldName} must be today or a future date` })
+  }
+}
+
+const assertDateRange = (startDate: Date, endDate: Date | null, fieldName: string) => {
+  if (endDate && formatLocalYmd(endDate) < formatLocalYmd(startDate)) {
+    throw createError({ statusCode: 400, statusMessage: `${fieldName} must be on or after the start date` })
+  }
+}
+
+const endOfLocalDay = (date: Date | null) => {
+  if (!date) return null
+  const end = new Date(date)
+  end.setHours(23, 59, 59, 999)
+  return end
+}
 
 const formatDayName = (value: Date | null | undefined) => {
   if (!value) {
@@ -241,7 +272,8 @@ const mapForm = (
       questionOptions: unknown
     }>
   },
-  groupStartDate?: Date
+  groupStartDate?: Date,
+  groupEndDate?: Date | null
 ) => {
   const startDate = form.startDate ? new Date(form.startDate) : null
   const weekStart = groupStartDate ? new Date(groupStartDate) : null
@@ -253,6 +285,8 @@ const mapForm = (
     endDate: formatIsoDate(form.endDate),
     published: form.published,
     formGroup: form.formGroup,
+    formGroupStartDate: formatIsoDate(groupStartDate),
+    formGroupEndDate: formatIsoDate(groupEndDate),
     status: form.published ? 'Active' : 'Unpublished',
     day: formatDayName(startDate),
     weekStart: weekStart ? weekStart.toISOString().slice(0, 10) : '',
@@ -316,7 +350,7 @@ export default defineEventHandler(async (event) => {
         id: group.id,
         startDate: formatIsoDate(group.startDate),
         endDate: formatIsoDate(group.endDate),
-        forms: group.Forms.map((form) => mapForm(form, group.startDate)),
+        forms: group.Forms.map((form) => mapForm(form, group.startDate, group.endDate)),
       }))
     }
 
@@ -339,7 +373,7 @@ export default defineEventHandler(async (event) => {
         id: group.id,
         startDate: formatIsoDate(group.startDate),
         endDate: formatIsoDate(group.endDate),
-        forms: group.Forms.map((form) => mapForm(form, group.startDate)),
+        forms: group.Forms.map((form) => mapForm(form, group.startDate, group.endDate)),
       }
     }
 
@@ -377,7 +411,7 @@ export default defineEventHandler(async (event) => {
         include: formInclude,
       })
 
-      return forms.map((form) => mapForm(form, form.FormGroup.startDate))
+      return forms.map((form) => mapForm(form, form.FormGroup.startDate, form.FormGroup.endDate))
     }
 
     if (selectedAction === 'resolveFormGroupRangeByDate') {
@@ -462,7 +496,10 @@ export default defineEventHandler(async (event) => {
   if (method === 'POST') {
     if (action === 'createFormGroup') {
       const startDate = toDate(body?.startDate, 'startDate')
-      const endDate = hasOwnField(body, 'endDate') ? toDate(body?.endDate, 'endDate', false) : null
+      const endDate = endOfLocalDay(hasOwnField(body, 'endDate') ? toDate(body?.endDate, 'endDate', false) : null)
+      assertNotPast(startDate as Date, 'Weekly start date')
+      assertDateRange(startDate as Date, endDate, 'Weekly end date')
+      if (endDate) assertNotPast(endDate, 'Weekly end date')
       const created = await prisma.formGroup.create({
         data: {
           startDate: startDate as Date,
@@ -481,7 +518,7 @@ export default defineEventHandler(async (event) => {
           id: created.id,
           startDate: formatIsoDate(created.startDate),
           endDate: formatIsoDate(created.endDate),
-          forms: created.Forms.map((form) => mapForm(form, created.startDate)),
+          forms: created.Forms.map((form) => mapForm(form, created.startDate, created.endDate)),
         },
       }
     }
@@ -490,6 +527,9 @@ export default defineEventHandler(async (event) => {
       const startDate = toDate(body?.startDate, 'startDate') as Date
       const endDate = hasOwnField(body, 'endDate') ? toDate(body?.endDate, 'endDate', false) : null
       const published = hasOwnField(body, 'published') ? toBoolean(body?.published) : false
+      assertNotPast(startDate, 'Form start date')
+      assertDateRange(startDate, endDate, 'Form end date')
+      if (endDate) assertNotPast(endDate, 'Form end date')
       const title = hasOwnField(body, 'title') ? String(body?.title ?? '').trim() || null : null
       const explicitOrder = hasOwnField(body, 'order') ? toInt(body?.order, 'order', false) : null
       const requestedGroupId = hasOwnField(body, 'formGroup')
@@ -538,7 +578,7 @@ export default defineEventHandler(async (event) => {
       return {
         success: true,
         message: 'Form created',
-        data: mapForm(created, created.FormGroup.startDate),
+        data: mapForm(created, created.FormGroup.startDate, created.FormGroup.endDate),
       }
     }
 
@@ -600,7 +640,28 @@ export default defineEventHandler(async (event) => {
       }
 
       if (hasOwnField(body, 'endDate')) {
-        data.endDate = toDate(body?.endDate, 'endDate', false)
+        data.endDate = endOfLocalDay(toDate(body?.endDate, 'endDate', false))
+      }
+
+      const currentGroup = await prisma.formGroup.findUnique({
+        where: { id: id as number },
+        select: { startDate: true, endDate: true, Forms: { select: { startDate: true } } },
+      })
+      if (!currentGroup) throw createError({ statusCode: 404, statusMessage: 'Form group not found' })
+      const nextStartDate = data.startDate ?? currentGroup.startDate
+      const nextEndDate = data.endDate === undefined ? currentGroup.endDate : data.endDate
+      assertDateRange(nextStartDate, nextEndDate, 'Weekly end date')
+      if (formatLocalYmd(nextStartDate) !== formatLocalYmd(currentGroup.startDate)) {
+        assertNotPast(nextStartDate, 'Weekly start date')
+      }
+      if (nextEndDate && (!currentGroup.endDate || formatLocalYmd(nextEndDate) !== formatLocalYmd(currentGroup.endDate))) {
+        assertNotPast(nextEndDate, 'Weekly end date')
+      }
+      if (currentGroup.Forms.some((form) =>
+        formatLocalYmd(form.startDate) < formatLocalYmd(nextStartDate) ||
+        (nextEndDate && formatLocalYmd(form.startDate) > formatLocalYmd(nextEndDate))
+      )) {
+        throw createError({ statusCode: 400, statusMessage: 'The date range must include every form in this week' })
       }
 
       const updated = await prisma.formGroup.update({
@@ -616,7 +677,7 @@ export default defineEventHandler(async (event) => {
           id: updated.id,
           startDate: formatIsoDate(updated.startDate),
           endDate: formatIsoDate(updated.endDate),
-          forms: updated.Forms.map((form) => mapForm(form, updated.startDate)),
+          forms: updated.Forms.map((form) => mapForm(form, updated.startDate, updated.endDate)),
         },
       }
     }
@@ -642,6 +703,13 @@ export default defineEventHandler(async (event) => {
 
       if (hasOwnField(body, 'startDate')) {
         data.startDate = toDate(body?.startDate, 'startDate') as Date
+        const existing = await prisma.form.findFirst({
+          where: { id: id as number },
+          select: { startDate: true },
+        })
+        if (!existing || formatLocalYmd(data.startDate) !== formatLocalYmd(existing.startDate)) {
+          assertNotPast(data.startDate, 'Form start date')
+        }
         if (!hasOwnField(body, 'formGroup')) {
           data.formGroup = await findOrCreateWeeklyFormGroup(data.startDate, classId as string)
         }
@@ -649,6 +717,20 @@ export default defineEventHandler(async (event) => {
 
       if (hasOwnField(body, 'endDate')) {
         data.endDate = toDate(body?.endDate, 'endDate', false)
+      }
+
+      if (data.startDate || data.endDate) {
+        const existing = await prisma.form.findFirst({
+          where: { id: id as number },
+          select: { startDate: true, endDate: true },
+        })
+        if (!existing) throw createError({ statusCode: 404, statusMessage: 'Form not found' })
+        const nextStartDate = data.startDate ?? existing.startDate
+        const nextEndDate = data.endDate === undefined ? existing.endDate : data.endDate
+        assertDateRange(nextStartDate, nextEndDate, 'Form end date')
+        if (nextEndDate && (!existing.endDate || formatLocalYmd(nextEndDate) !== formatLocalYmd(existing.endDate))) {
+          assertNotPast(nextEndDate, 'Form end date')
+        }
       }
 
       if (hasOwnField(body, 'published')) {
@@ -673,7 +755,7 @@ export default defineEventHandler(async (event) => {
       return {
         success: true,
         message: 'Form updated',
-        data: mapForm(updated, updated.FormGroup.startDate),
+        data: mapForm(updated, updated.FormGroup.startDate, updated.FormGroup.endDate),
       }
     }
 

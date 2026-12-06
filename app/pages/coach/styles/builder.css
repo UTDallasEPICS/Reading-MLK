@@ -58,6 +58,12 @@
   margin-bottom: 0.75rem;
 }
 
+.editor-bottom-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
 .preview-list {
   display: flex;
   flex-direction: column;

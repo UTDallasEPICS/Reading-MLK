@@ -280,7 +280,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
                     <header class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-6 py-5 sm:px-8">
                       <div>
                         <p class="mb-1 text-xs font-semibold uppercase tracking-widest text-indigo-600">Friends of MLK</p>
-                        <h2 id="waiver-title" class="text-xl font-bold leading-tight text-slate-900 sm:text-2xl">
+                        <h2 id="waiver-title" class="text-xl font-bold leading-tight underline text-slate-900 sm:text-2xl">
                           Release and Waiver of Liability
                         </h2>
                       </div>

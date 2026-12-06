@@ -122,6 +122,8 @@
     return rawUrl ? embedURL(rawUrl) : null
   })
 
+  const shouldAskBook = computed(() => Boolean(firstVideoUrl.value))
+
   const firstVideoContext = computed(() => {
     const vc = firstVideoComponent.value
     if (!vc) return ''
@@ -212,7 +214,8 @@
 
   function startChallenge(form: any) {
     activeForm.value = form
-    preFormStep.value = 'ask'
+    preFormStep.value = shouldAskBook.value ? 'ask' : null
+    hasOwnBook.value = false
     currentComponentID.value = 0
     feedbackVisible.value = {}
     //load answers
@@ -364,7 +367,7 @@
       <section v-else class="space-y-6">
         <div class="mb-2">
           <h2 class="font-heading mb-4 text-4xl font-bold" style="color: var(--brand-dark)">
-            Daily Forms
+            {{ activeForm?.title || (FormGroup.forms.length === 1 ? FormGroup.forms[0].title : 'Choose a Form') }}
           </h2>
         </div>
 
@@ -584,14 +587,14 @@
                 class="btn-fun rounded-2xl py-5 text-xl font-bold text-white shadow-lg hover:scale-105"
                 style="background: var(--brand-indigo)"
               >
-                Yes, I have a book!
+                Have a book
               </button>
               <button
                 @click="preFormStep = 'no-book'"
                 class="btn-fun rounded-2xl py-5 text-xl font-bold text-gray-900 shadow-lg hover:scale-105"
                 style="background: var(--brand-gold)"
               >
-                No, I need one
+                No
               </button>
             </div>
             <button
@@ -657,7 +660,7 @@
               <button
                 @click="preFormSkipToForm"
                 class="btn-fun rounded-2xl px-10 py-3 text-lg font-bold text-white shadow-lg hover:scale-105"
-                style="background: var(--brand-indigo)"
+                style="background: #4f46e5"
               >
                 Continue to Form
               </button>
@@ -827,7 +830,7 @@
                         @click="checkAnswer"
                         :disabled="!answers[currentComponent.id]"
                         class="btn-fun mt-6 w-full rounded-2xl py-4 text-xl font-bold text-white shadow-lg disabled:opacity-50"
-                        style="background: var(--brand-indigo)"
+                        style="background: #4f46e5"
                       >
                         Check Answer
                       </button>

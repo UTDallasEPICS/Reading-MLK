@@ -7,9 +7,15 @@
 
   // Retrieve the active student.
   const { student, settings: settings, restoreStudent } = useCurrentStudent()
-  const { totalFormsInGroup: totalForms, loadActiveFormGroup } = useCurrentFormGroup()
+  const { FormGroup, totalFormsInGroup: totalForms, loadActiveFormGroup } = useCurrentFormGroup()
   const { completedFormIds, loadProgress } = useCurrentStudentProgress()
   const checkingStudent = ref(true)
+  const featuredForm = computed(
+    () =>
+      FormGroup.value.forms.find((form) => !completedFormIds.value.includes(form.id)) ??
+      FormGroup.value.forms[0] ??
+      null
+  )
 
   onMounted(async () => {
     if (!student.value) {
@@ -204,7 +210,7 @@
           </p>
         </div>
 
-        <!-- Daily Form CTA TODO 2-->
+        <!-- Form CTA -->
         <NuxtLink
           to="/reader/forms"
           class="group block w-full cursor-pointer rounded-3xl p-6 text-left text-white shadow-lg transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
@@ -219,7 +225,9 @@
               <p class="mb-1 text-sm font-bold tracking-widest uppercase opacity-80">
                 Today's Challenge
               </p>
-              <h3 class="font-heading text-3xl font-black">Start Your Daily Form</h3>
+              <h3 class="font-heading text-3xl font-black">
+                {{ featuredForm ? `Start ${featuredForm.title}` : 'Choose a Form' }}
+              </h3>
               <p class="mt-1 text-base font-medium opacity-80">
                 {{ completedFormIds.length }} out of {{ totalForms }} completed this week.
                 {{ completionMessage }}
