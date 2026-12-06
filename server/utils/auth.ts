@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
 import { prisma } from './prisma'
 import { magicLink } from 'better-auth/plugins'
-import { mailer, fromAddress } from './email'
+import { mailer, fromAddress, renderReadingHuddleEmail } from './email'
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -26,14 +26,31 @@ export const auth = betterAuth({
       disableSignUp: true,
       async sendMagicLink({ email, url }) {
         try {
+          const text = 'Sign in to Reading Huddle:\n\n' + url
           await mailer.sendMail({
             from: fromAddress(),
             to: email,
             subject: 'Sign in to Reading Huddle',
-            html: `
-            <p>Click the link below to sign in to Reading Huddle:</p>
-            <p><a href="${url}">Sign in</a></p>
-          `,
+            text,
+            attachments: [
+              {
+                filename: 'reading-huddle-logo.png',
+                path: `${process.cwd()}/public/logo.png`,
+                cid: 'reading-huddle-logo',
+                contentDisposition: 'inline',
+              },
+            ],
+            html: renderReadingHuddleEmail({
+              title: 'Sign in to Reading Huddle',
+              preheader: 'Use this secure link to sign in to your Reading Huddle account.',
+              body: [
+                'Click the button below to securely sign in. This link will work for a short time and can only be used once.',
+                'If you did not request this sign-in link, you can safely ignore this email.',
+              ],
+              actionText: 'Sign in',
+              actionUrl: url,
+              footerText: 'For your security, do not share this link with anyone.',
+            }),
           })
         } catch (e) {
           console.error('SMTP send failed', e)
