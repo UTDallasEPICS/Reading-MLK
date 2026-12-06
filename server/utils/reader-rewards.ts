@@ -1,6 +1,6 @@
 import type { PrismaClient } from '../../prisma/generated/client'
 
-export const FORM_REWARD_XP = 1000
+export const FORM_REWARD_XP = 500
 
 // The submission and reward either both commit or both roll back.
 export async function completeForm(db: PrismaClient, studentId: number, formId: number) {

@@ -32,6 +32,26 @@ const parseLocalDate = (dateString: string) => {
 // Calculates start and end Date objects for a given week. 
 // Resolves dates from Monday to Sunday.
 const getWeekBoundsDates = (dateString: string) => {
+  const weekParts = /^(\d{4})-W(\d{2})$/.exec(dateString)
+  if (weekParts) {
+    const year = Number(weekParts[1])
+    const week = Number(weekParts[2])
+    const jan4 = new Date(Date.UTC(year, 0, 4))
+    const jan4IsoDay = jan4.getUTCDay() || 7
+    const mondayDate = new Date(Date.UTC(year, 0, 4 - jan4IsoDay + 1 + (week - 1) * 7))
+    const weekThursday = new Date(mondayDate)
+    weekThursday.setUTCDate(mondayDate.getUTCDate() + 3)
+
+    if (week < 1 || week > 53 || weekThursday.getUTCFullYear() !== year) {
+      throw createError({ statusCode: 400, statusMessage: 'Invalid week format' })
+    }
+
+    return {
+      mondayDate,
+      sundayDate: new Date(mondayDate.getTime() + 7 * 24 * 60 * 60 * 1000 - 1),
+    }
+  }
+
   const date = parseLocalDate(dateString)
   const day = date.getDay()
   const diffToMonday = day === 0 ? -6 : 1 - day
@@ -50,6 +70,58 @@ const getWeekBoundsDates = (dateString: string) => {
     sundayDate: new Date(`${sundayYmd}T23:59:59.999Z`)
   }
 }
+
+const getWeekMondayUtc = (date: Date) => {
+  const mondayDate = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+  const isoDay = mondayDate.getUTCDay() || 7
+  mondayDate.setUTCDate(mondayDate.getUTCDate() - isoDay + 1)
+  return mondayDate
+}
+
+const getWeekOption = (date: Date) => {
+  const mondayDate = getWeekMondayUtc(date)
+  const thursdayDate = new Date(mondayDate)
+  thursdayDate.setUTCDate(thursdayDate.getUTCDate() + 3)
+  const weekYear = thursdayDate.getUTCFullYear()
+  const jan4 = new Date(Date.UTC(weekYear, 0, 4))
+  const jan4IsoDay = jan4.getUTCDay() || 7
+  const firstMonday = new Date(Date.UTC(weekYear, 0, 4 - jan4IsoDay + 1))
+  const week = Math.round((mondayDate.getTime() - firstMonday.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1
+  const weekValue = `${weekYear}-W${String(week).padStart(2, '0')}`
+
+  const sundayDate = new Date(mondayDate)
+  sundayDate.setUTCDate(sundayDate.getUTCDate() + 6)
+  const currentYear = new Date().getFullYear()
+  const includeYear = mondayDate.getUTCFullYear() !== currentYear || sundayDate.getUTCFullYear() !== currentYear
+  const formatDate = (value: Date) =>
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'UTC',
+      month: 'short',
+      day: 'numeric',
+      year: includeYear ? 'numeric' : undefined,
+    }).format(value)
+
+  return {
+    value: weekValue,
+    label: `${formatDate(mondayDate)} - ${formatDate(sundayDate)}`,
+  }
+}
+
+const getFormAvailabilityFilter = (mondayDate: Date, sundayDate: Date) => ({
+  OR: [
+    {
+      startDate: { lte: sundayDate },
+      endDate: { gte: mondayDate },
+    },
+    {
+      endDate: null,
+      FormGroup: {
+        startDate: { lte: sundayDate },
+        OR: [{ endDate: null }, { endDate: { gte: mondayDate } }],
+      },
+    },
+  ],
+})
 
 // HELPER: Fetches a standard list of individual completed records.
 // Queries db directly without pulling extra arrays into memory.
@@ -76,13 +148,7 @@ async function getCompletedRecords(queryState: any) {
     const { mondayDate, sundayDate } = getWeekBoundsDates(selectedDate)
     where.Form = {
       ...where.Form,
-      FormGroup: {
-        ...where.Form?.FormGroup,
-        startDate: {
-          gte: mondayDate,
-          lte: sundayDate,
-        }
-      }
+      ...getFormAvailabilityFilter(mondayDate, sundayDate),
     }
   }
 
@@ -142,8 +208,8 @@ async function getGroupedRecords(queryState: any) {
     submissionWhere.Form = {
       FormGroup: {
         class: classId,
-        startDate: { gte: mondayDate, lte: sundayDate },
       },
+      ...getFormAvailabilityFilter(mondayDate, sundayDate),
     }
   }
 
@@ -204,20 +270,18 @@ async function getGroupedRecords(queryState: any) {
 
 // HELPER: Evaluates expected forms against submitted forms to find what is missing.
 async function getMissingRecords(queryState: any) {
-  const { classId, search, selectedDate, sortKey, sortDirection, page, pageSize } = queryState
+  const { classId, search, selectedDate, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
 
-  if (!selectedDate) {
-    return { mode: 'missing', rows: [], totalCount: 0 }
-  }
-
-  // Calculate only forms that are expected in this specific week
-  const { mondayDate, sundayDate } = getWeekBoundsDates(selectedDate)
+  const weekBounds = selectedDate ? getWeekBoundsDates(selectedDate) : null
   const expectedForms = await prisma.form.findMany({
     where: {
       FormGroup: {
         class: classId,
-        startDate: { gte: mondayDate, lte: sundayDate },
       },
+      ...(weekBounds
+        ? getFormAvailabilityFilter(weekBounds.mondayDate, weekBounds.sundayDate)
+        : {}),
+      ...(selectedFormIds.length > 0 ? { id: { in: selectedFormIds } } : {}),
     },
     select: { id: true, title: true }
   })
@@ -295,6 +359,64 @@ export default defineEventHandler(async (event) => {
   }
 
   const { classId } = await requireClassAccess(event, classToken)
+  if (query.mode === 'weeks') {
+    const forms = await prisma.form.findMany({
+      where: {
+        FormGroup: { class: classId },
+      },
+      select: {
+        startDate: true,
+        endDate: true,
+        FormGroup: {
+          select: { startDate: true, endDate: true },
+        },
+      },
+    })
+    const weekOptions = new Map<string, { value: string; label: string }>()
+    const now = new Date()
+    for (const form of forms) {
+      const startDate = form.endDate ? form.startDate : form.FormGroup.startDate
+      const endDate = form.endDate ?? form.FormGroup.endDate ?? (startDate > now ? startDate : now)
+      const firstMonday = getWeekMondayUtc(startDate)
+      const lastMonday = getWeekMondayUtc(endDate)
+
+      for (
+        let monday = firstMonday;
+        monday <= lastMonday;
+        monday = new Date(monday.getTime() + 7 * 24 * 60 * 60 * 1000)
+      ) {
+        const option = getWeekOption(monday)
+        weekOptions.set(option.value, option)
+      }
+    }
+
+    return {
+      weeks: Array.from(weekOptions.values()).sort((a, b) => a.value.localeCompare(b.value)),
+    }
+  }
+
+  if (query.mode === 'weekForms') {
+    const selectedDate = typeof query.date === 'string' ? query.date.trim() : ''
+    const weekBounds = selectedDate ? getWeekBoundsDates(selectedDate) : null
+    const forms = await prisma.form.findMany({
+      where: {
+        FormGroup: { class: classId },
+        ...(weekBounds
+          ? getFormAvailabilityFilter(weekBounds.mondayDate, weekBounds.sundayDate)
+          : {}),
+      },
+      select: { id: true, title: true },
+      orderBy: [{ title: 'asc' }, { id: 'asc' }],
+    })
+
+    return {
+      forms: forms.map((form) => ({
+        id: form.id,
+        title: form.title || `Form ${form.id}`,
+      })),
+    }
+  }
+
   const mode = query.mode === 'missing' ? 'missing' : 'completed'
   const selectedDate = typeof query.date === 'string' && query.date.trim() ? query.date.trim() : ''
   const search = typeof query.search === 'string' ? query.search.trim().toLowerCase() : ''

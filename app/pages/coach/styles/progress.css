@@ -43,6 +43,24 @@
 }
 .sort-select:focus { border-color: #a5b4fc; }
 
+.week-select-wrap { position: relative; }
+.week-select-wrap .sort-select {
+  appearance: none;
+  padding-right: 2.5rem;
+}
+.week-select-wrap::after {
+  position: absolute;
+  top: 50%;
+  right: 0.9rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.5px solid #6b7280;
+  border-bottom: 1.5px solid #6b7280;
+  content: '';
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
+}
+
 /* ── Table ── */
 .table-card {
   background: white;

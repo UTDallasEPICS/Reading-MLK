@@ -2,6 +2,20 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  position: relative;
+}
+
+.class-context-select::after {
+  position: absolute;
+  top: 50%;
+  right: 0.9rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.5px solid #64748b;
+  border-bottom: 1.5px solid #64748b;
+  content: '';
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
 }
 
 label {
@@ -14,7 +28,8 @@ label {
 
 select {
   min-width: 15rem;
-  padding: 0.7rem 0.9rem;
+  padding: 0.7rem 2.5rem 0.7rem 0.9rem;
+  appearance: none;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 0.65rem;
