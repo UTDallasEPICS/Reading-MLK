@@ -269,6 +269,7 @@ function getBadgeClass(type: string) {
         </div>
         <!-- Settings / Home -->
         <NuxtLink to="/reader/settings"
+          aria-label="Settings"
           class="w-14 h-14 bg-white/90 backdrop-blur-md rounded-xl flex items-center justify-center text-2xl border-2 border-white shadow-xl hover:scale-110 active:scale-95 transition-all"
           style="text-decoration:none">⚙️</NuxtLink>
       </div>
@@ -370,7 +371,7 @@ function getBadgeClass(type: string) {
                     {{ new Date(form.startDate).toLocaleDateString('en-US', {weekday:'long'}) }} • 
                     {{ (FormGroup.formComponents[form.id] || []).length }} Steps
                   </p>
-                  <span v-if="completedFormIds.includes(form.id)" class="text-xs font-black px-2 py-0.5 rounded-full" style="color:var(--brand-mint); background:rgba(45,212,191,0.15)">✓ Done</span>
+                  <span v-if="completedFormIds.includes(form.id)" class="text-xs font-black px-2 py-0.5 rounded-full" style="color:var(--brand-mint); background:rgba(45,212,191,0.15)">Done</span>
                 </div>
               </div>
             </div>
@@ -553,7 +554,7 @@ function getBadgeClass(type: string) {
                            : 'background:rgba(245,158,11,0.1); border-color:rgba(245,158,11,0.3)'">
                       <div class="font-black mb-2 uppercase tracking-widest flex items-center gap-2" 
                            :style="isCurrentComponentCorrect ? 'color:var(--brand-mint)' : 'color:var(--brand-gold)'">
-                        {{ isCurrentComponentCorrect ? '✨ Great job!' : '💡 Great Try!' }}
+                        {{ isCurrentComponentCorrect ? 'Great job!' : 'Great try!' }}
                       </div>
                       <div class="text-gray-700 font-medium space-y-2">
                         <template v-if="feedbackReferenceText">
@@ -619,7 +620,7 @@ function getBadgeClass(type: string) {
            class="fixed inset-0 z-[200] flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-md" />
         <div class="relative w-full max-w-sm rounded-[2.5rem] border-b-8 border-amber-400 bg-white p-8 text-center shadow-2xl animate-shop-pop">
-          <div class="text-7xl mb-4 animate-pop-bounce" aria-hidden="true">🌟</div>
+          <div class="text-2xl font-black mb-4 animate-pop-bounce" aria-hidden="true">Challenge Complete</div>
           <p class="text-sm font-black uppercase tracking-widest text-amber-600">Challenge complete!</p>
           <h2 id="xp-reward-title" class="font-heading text-3xl font-black text-slate-800 mt-2">You earned 500 XP!</h2>
           <p class="text-gray-500 mt-3">Great work! Keep your reading streak going.</p>

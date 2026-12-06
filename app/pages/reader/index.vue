@@ -117,6 +117,7 @@ const completionMessage = computed(() => {
         <!-- Settings button TODO 7-->
         <NuxtLink
           to="/reader/settings"
+          aria-label="Settings"
           class="w-14 h-14 bg-white/90 backdrop-blur-md rounded-xl flex items-center justify-center text-2xl transition-all border-2 border-white shadow-xl hover:scale-110 active:scale-95"
           style="hover:color: var(--brand-indigo)"
         >⚙️</NuxtLink>
@@ -140,7 +141,6 @@ const completionMessage = computed(() => {
           style="background: rgba(245,158,11,0.06); border-color: rgba(245,158,11,0.25);"
         >
           <div class="flex items-center gap-3">
-            <span class="text-lg shrink-0">{{ parseContent(mostRecent.content).icon }}</span>
             <div class="flex-grow overflow-hidden">
               <p class="text-sm font-bold truncate" style="color: var(--brand-dark)">
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase mr-2 text-gray-900" style="background: var(--brand-gold)">New</span>
@@ -225,7 +225,7 @@ const completionMessage = computed(() => {
           <!-- Header -->
           <div class="px-6 pt-6 pb-4 flex items-center justify-between shrink-0 border-b border-gray-100">
             <div>
-              <h2 class="font-heading text-2xl font-bold" style="color: var(--brand-dark)">📢 Announcements</h2>
+              <h2 class="font-heading text-2xl font-bold" style="color: var(--brand-dark)">Announcements</h2>
               <p class="text-xs text-gray-400 mt-0.5">{{ announcements?.length ?? 0 }} active</p>
             </div>
             <!-- ✕ close button -->
@@ -243,10 +243,6 @@ const completionMessage = computed(() => {
               :key="ann.id"
               class="bg-gray-50 border border-gray-100 rounded-2xl p-4 flex gap-4 items-start"
             >
-              <!-- Icon -->
-              <div class="p-3 bg-indigo-50 rounded-xl text-3xl shrink-0 border border-indigo-100 shadow-sm flex items-center justify-center min-w-[56px] min-h-[56px]">
-                {{ parseContent(ann.content).icon }}
-              </div>
               <!-- Body -->
               <div class="flex-grow">
                 <div class="flex flex-col gap-0.5 mb-2">
