@@ -6,8 +6,8 @@ definePageMeta({ ssr: false, layout: "coach" })
 const builderSectionRef = ref<HTMLElement | null>(null)
 
 const {
-  builderSubTab, formTitle, editingFormId, draftFormId, formGroupId, draftSaveStatus, questions, minimumScheduleDate,
-  formStartDate, formEndDate, formGroupStartDate, formGroupEndDate, historyWeekStart, historyStatusSelection, historyGroupStartDate, historyGroupEndDate, toggleHistoryStatus,
+  builderSubTab, formTitle, editingFormId, draftFormId, formGroupId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
+  formStartDate, formEndDate, historyWeekStart, historyStatusSelection, historyGroupStartDate, historyGroupEndDate, toggleHistoryStatus,
   formatDate, defaultQuestions, historySearchQuery,
   filteredPublishedForms, selectedFormDetails, viewFormDetails,
   draggedIdx, dragStart, onDrop,
@@ -42,12 +42,13 @@ const saveDraftBeforeExit = () => {
 }
 
 watch(
-  [builderSubTab, formTitle, formStartDate, formEndDate, formGroupStartDate, formGroupEndDate, questions],
+  [builderSubTab, formTitle, formStartDate, formEndDate, questions, isPublishingForm],
   () => {
     if (draftSaveTimer) clearTimeout(draftSaveTimer)
-    if (builderSubTab.value !== 'creation' || (editingFormId.value && !draftFormId.value)) return
+    if (isPublishingForm.value || builderSubTab.value !== 'creation' || (editingFormId.value && !draftFormId.value)) return
 
     draftSaveTimer = setTimeout(() => {
+      if (isPublishingForm.value) return
       saveDraft().catch((error) => {
         console.error('Automatic form draft save failed', error)
       })
@@ -194,31 +195,16 @@ onBeforeUnmount(() => {
         <!-- Week row -->
         <div class="week-row">
           <div>
-            <p class="field-hint">Selected Dates</p>
+            <p class="field-hint">Form Availability Dates</p>
             <h4 class="week-label">{{ formStartDate && formEndDate ? 'From ' + formatDate(formStartDate) + ' to ' + formatDate(formEndDate) : 'Select dates' }}</h4>
           </div>
           <div>
             <label class="field-label">Form Start Date</label>
-            <input v-model="formStartDate" :min="minimumScheduleDate()" :max="formEndDate >= minimumScheduleDate() ? formEndDate : undefined" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
+            <input v-model="formStartDate" :min="minimumScheduleDate()" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
           </div>
           <div>
             <label class="field-label">Form End Date</label>
             <input v-model="formEndDate" :min="formStartDate > minimumScheduleDate() ? formStartDate : minimumScheduleDate()" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
-          </div>
-        </div>
-
-        <div class="week-row mt-4">
-          <div>
-            <p class="field-hint">Weekly Group Dates</p>
-            <h4 class="week-label">{{ formGroupStartDate && formGroupEndDate ? 'From ' + formatDate(formGroupStartDate) + ' to ' + formatDate(formGroupEndDate) : 'Select dates' }}</h4>
-          </div>
-          <div>
-            <label class="field-label">Weekly Start Date</label>
-            <input v-model="formGroupStartDate" :min="minimumScheduleDate()" :max="formGroupEndDate >= minimumScheduleDate() ? formGroupEndDate : undefined" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
-          </div>
-          <div>
-            <label class="field-label">Weekly End Date</label>
-            <input v-model="formGroupEndDate" :min="formGroupStartDate > minimumScheduleDate() ? formGroupStartDate : minimumScheduleDate()" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
           </div>
         </div>
 
@@ -343,21 +329,31 @@ onBeforeUnmount(() => {
           <p class="preview-subtitle">Drag items here to reorder questions in the form.</p>
 
           <template v-if="editingFormId && !draftFormId">
-            <button class="btn-indigo preview-cancel-btn" @click="publishForm">Update Form</button>
+            <button class="btn-indigo preview-cancel-btn" :disabled="isPublishingForm" @click="publishForm">
+              {{ isPublishingForm ? 'Updating…' : 'Update Form' }}
+            </button>
+            <button v-if="editingFormId" class="btn-danger preview-cancel-btn" @click="deletePublishedForm()">
+              Delete Form
+            </button>
             <button
               class="btn-ghost preview-cancel-btn"
               @click="editingFormId = null; formTitle = ''; questions = defaultQuestions(); builderSubTab = 'history'"
             >Cancel</button>
           </template>
           <template v-else>
+            <p v-if="draftSaveStatus !== 'idle'" class="text-xs font-semibold text-center" :class="draftSaveStatus === 'error' ? 'text-red-600' : 'text-gray-500'">
+              {{ draftSaveStatus === 'saving' ? 'Saving draft…' : draftSaveStatus === 'saved' ? 'Draft saved' : 'Draft save failed' }}
+            </p>
             <button
               class="btn-ghost preview-cancel-btn"
               @click="saveDraftAndReturn"
             >Save Draft & Exit</button>
-            <p v-if="draftSaveStatus !== 'idle'" class="text-xs font-semibold text-center" :class="draftSaveStatus === 'error' ? 'text-red-600' : 'text-gray-500'">
-              {{ draftSaveStatus === 'saving' ? 'Saving draft…' : draftSaveStatus === 'saved' ? 'Draft saved' : 'Draft save failed' }}
-            </p>
-            <button class="btn-indigo preview-cancel-btn" @click="publishForm">Publish Form</button>
+            <button class="btn-indigo preview-cancel-btn" :disabled="isPublishingForm" @click="publishForm">
+              {{ isPublishingForm ? 'Publishing…' : 'Publish Form' }}
+            </button>
+            <button v-if="draftFormId" class="btn-danger preview-cancel-btn" @click="deletePublishedForm()">
+              Delete Draft
+            </button>
           </template>
 
           <div class="preview-list">
@@ -381,11 +377,6 @@ onBeforeUnmount(() => {
           </div>
         </aside>
       </div>
-      <div v-if="editingFormId || draftFormId" class="editor-bottom-actions">
-        <button class="btn-danger" @click="deletePublishedForm">
-          {{ draftFormId ? 'Delete Draft' : 'Delete Form' }}
-        </button>
-      </div>
     </div>
 
     <!-- ══════════════════════════════════════════ -->
@@ -397,7 +388,7 @@ onBeforeUnmount(() => {
         <h3 class="history-title">Published Curriculums History</h3>
         <button
           class="btn-indigo"
-          @click="builderSubTab = 'creation'; editingFormId = null; draftFormId = null; formGroupId = null; formGroupStartDate = formStartDate; formGroupEndDate = formEndDate; draftSaveStatus = 'idle'; formTitle = ''; questions = defaultQuestions()"
+          @click="builderSubTab = 'creation'; editingFormId = null; draftFormId = null; formGroupId = null; draftSaveStatus = 'idle'; formTitle = ''; questions = defaultQuestions()"
         >+ Create New Form</button>
       </div>
 
