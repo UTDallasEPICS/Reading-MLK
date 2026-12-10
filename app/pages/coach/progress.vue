@@ -31,11 +31,6 @@ type MissingStudentRecord = {
   lastSubmittedYmd: string
 }
 
-type WeekOption = {
-  value: string
-  label: string
-}
-
 type FormOption = {
   id: number
   title: string
@@ -78,7 +73,6 @@ const selectedFormIds = ref<number[]>([])
 const formOptionSelection = ref('')
 const viewMode = ref<'completed' | 'missing'>('completed')
 const groupByStudent = ref(false)
-const weekOptions = ref<WeekOption[]>([])
 
 const recordSortKey = ref<RecordSortKey | null>(null)
 const recordSortDirection = ref<'asc' | 'desc' | null>(null)
@@ -101,13 +95,13 @@ const visibleMissingRecords = ref<MissingStudentRecord[]>([])
 const totalCount = ref(0)
 const totalPages = ref(1)
 
-const weekForms = ref<FormOption[]>([])
+const formOptions = ref<FormOption[]>([])
 const availableForms = computed(() =>
-  weekForms.value.filter((form) => !selectedFormIds.value.includes(form.id))
+  formOptions.value.filter((form) => !selectedFormIds.value.includes(form.id))
 )
 const selectedForms = computed(() =>
   selectedFormIds.value
-    .map((formId) => weekForms.value.find((form) => form.id === formId))
+    .map((formId) => formOptions.value.find((form) => form.id === formId))
     .filter((form): form is FormOption => form !== undefined)
 )
 
@@ -195,30 +189,9 @@ const activeSortDirection = computed(() => {
 })
 
 // API Data Fetching
-async function loadAvailableWeeks() {
-  if (!classId.value) {
-    weekOptions.value = []
-    return
-  }
-
-  try {
-    const response = await $fetch<{ weeks: WeekOption[] }>('/api/coach/class-progress', {
-      method: 'GET',
-      query: {
-        mode: 'weeks',
-        classId: classId.value,
-      },
-    })
-    weekOptions.value = response.weeks
-  } catch (error) {
-    console.error('Failed to load available progress weeks:', error)
-    weekOptions.value = []
-  }
-}
-
 async function loadFormOptions() {
   if (!classId.value) {
-    weekForms.value = []
+    formOptions.value = []
     return
   }
 
@@ -227,11 +200,11 @@ async function loadFormOptions() {
     query: {
       date: selectedDate.value || undefined,
       classId: classId.value,
-      mode: 'weekForms',
+      mode: 'forms',
     },
   })
 
-  weekForms.value = response.forms
+  formOptions.value = response.forms
 }
 
 async function loadClassProgress() {
@@ -397,7 +370,7 @@ watch(selectedDate, async () => {
   if (!selectedDate.value) {
     selectedFormIds.value = []
   } else {
-    const activeFormIds = new Set(weekForms.value.map((form) => form.id))
+    const activeFormIds = new Set(formOptions.value.map((form) => form.id))
     selectedFormIds.value = selectedFormIds.value.filter((id) => activeFormIds.has(id))
   }
   await loadClassProgress()
@@ -406,12 +379,7 @@ watch(selectedDate, async () => {
 watch(classId, async () => {
   selectedFormIds.value = []
   currentPage.value = 1
-  weekForms.value = []
-  await loadAvailableWeeks()
-  if (selectedDate.value && !weekOptions.value.some((week) => week.value === selectedDate.value)) {
-    selectedDate.value = ''
-    return
-  }
+  formOptions.value = []
   await loadFormOptions()
   await loadClassProgress()
 })
@@ -456,7 +424,6 @@ watch(totalPages, (newTotal) => {
 })
 
 onMounted(async () => {
-  await loadAvailableWeeks()
   await loadFormOptions()
   await loadClassProgress()
 })
@@ -478,22 +445,7 @@ onMounted(async () => {
           />
         </div>
 
-        <div class="week-select-wrap">
-          <select
-            v-model="selectedDate"
-            aria-label="Select week"
-            class="sort-select"
-          >
-            <option value="">Select a week</option>
-            <option
-              v-for="week in weekOptions"
-              :key="week.value"
-              :value="week.value"
-            >
-              {{ week.label }}
-            </option>
-          </select>
-        </div>
+        <input v-model="selectedDate" type="date" aria-label="Filter by date" class="sort-select" />
 
         <button
           type="button"
@@ -534,8 +486,8 @@ onMounted(async () => {
           Filter by Form
         </div>
 
-        <div v-if="weekForms.length === 0" style="color: #6b7280;">
-          {{ selectedDate ? 'No forms found for that week.' : 'No forms found for this class.' }}
+        <div v-if="formOptions.length === 0" style="color: #6b7280;">
+          {{ selectedDate ? 'No forms found for that date.' : 'No forms found for this class.' }}
         </div>
 
         <template v-else>
@@ -604,7 +556,7 @@ onMounted(async () => {
       style="margin-bottom: 1rem;"
     >
       <div style="padding: 1rem; color: #6b7280; font-weight: 500;">
-        No week selected: showing missing forms across all weeks.
+        Showing missing forms across all dates.
       </div>
     </div>
 
