@@ -1,4 +1,3 @@
-import { availableOn } from '../../utils/form-availability'
 import { prisma } from '../../utils/prisma'
 import { getQuery } from 'h3'
 import { requireClassAccess } from '../../utils/require-session'
@@ -21,22 +20,24 @@ const formatDisplayDateUtc = (date: Date) => {
   }).format(date)
 }
 
-// Safely parses YYYY-MM-DD from user input
-const parseLocalDate = (dateString: string) => {
-  const parts = dateString.split('-')
-  if (parts.length !== 3) {
-    throw createError({ statusCode: 400, statusMessage: 'Invalid date format' })
+function getAvailabilityFilter(date: string) {
+  if (!date) return {}
+  const start = new Date(date + 'T00:00:00.000Z')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(start.getTime()) || formatYmdUtc(start) !== date) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid calendar date' })
   }
-  return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+  const end = new Date(start)
+  end.setUTCHours(23, 59, 59, 999)
+  return { startDate: { lte: end }, OR: [{ endDate: null }, { endDate: { gte: start } }] }
 }
 
 // HELPER: Fetches a standard list of individual completed records.
 // Queries db directly without pulling extra arrays into memory.
 async function getCompletedRecords(queryState: any) {
-  const { classId, search, selectedDate, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
+  const { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
 
   const where: any = {
-    Form: { FormGroup: { class: classId } },
+    Form: { FormGroup: { class: classId }, ...availability },
     Student: { Classes: { some: { id: classId } } },
   }
 
@@ -50,7 +51,6 @@ async function getCompletedRecords(queryState: any) {
     where.form = { in: selectedFormIds }
   }
 
-  if (selectedDate) Object.assign(where.Form, availableOn(parseLocalDate(selectedDate)))
 
   // Standard or relation-based sorting
   let orderBy: any = { submissionDate: 'desc' }
@@ -96,11 +96,10 @@ async function getCompletedRecords(queryState: any) {
 // HELPER: Fetches aggregated count of completions per student.
 // Uses native Prisma groupBy over pulling all submissions to minimize overhead.
 async function getGroupedRecords(queryState: any) {
-  const { classId, search, selectedDate, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
+  const { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
 
-  const submissionWhere: any = { Form: { FormGroup: { class: classId } } }
+  const submissionWhere: any = { Form: { FormGroup: { class: classId }, ...availability } }
 
-  if (selectedDate) Object.assign(submissionWhere.Form, availableOn(parseLocalDate(selectedDate)))
 
   if (selectedFormIds.length > 0) {
     submissionWhere.form = { in: selectedFormIds }
@@ -159,18 +158,16 @@ async function getGroupedRecords(queryState: any) {
 
 // HELPER: Evaluates expected forms against submitted forms to find what is missing.
 async function getMissingRecords(queryState: any) {
-  const { classId, search, selectedDate, sortKey, sortDirection, page, pageSize } = queryState
-
-  if (!selectedDate) {
-    return { mode: 'missing', rows: [], totalCount: 0 }
-  }
+  const { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
 
   const expectedForms = await prisma.form.findMany({
     where: {
       published: true,
-      FormGroup: { class: classId },
-      ...availableOn(parseLocalDate(selectedDate)),
-      ...(queryState.selectedFormIds.length ? { id: { in: queryState.selectedFormIds } } : {}),
+      FormGroup: {
+        class: classId,
+      },
+      ...availability,
+      ...(selectedFormIds.length > 0 ? { id: { in: selectedFormIds } } : {}),
     },
     select: { id: true, title: true }
   })
@@ -248,8 +245,28 @@ export default defineEventHandler(async (event) => {
   }
 
   const { classId } = await requireClassAccess(event, classToken)
+  const selectedDate = typeof query.date === 'string' ? query.date.trim() : ''
+  const availability = getAvailabilityFilter(selectedDate)
+  if (query.mode === 'forms') {
+    const forms = await prisma.form.findMany({
+      where: {
+        published: true,
+        FormGroup: { class: classId },
+        ...availability,
+      },
+      select: { id: true, title: true },
+      orderBy: [{ title: 'asc' }, { id: 'asc' }],
+    })
+
+    return {
+      forms: forms.map((form) => ({
+        id: form.id,
+        title: form.title || `Form ${form.id}`,
+      })),
+    }
+  }
+
   const mode = query.mode === 'missing' ? 'missing' : 'completed'
-  const selectedDate = typeof query.date === 'string' && query.date.trim() ? query.date.trim() : ''
   const search = typeof query.search === 'string' ? query.search.trim().toLowerCase() : ''
   const groupByStudent = query.groupByStudent === 'true'
   const sortKey = typeof query.sortKey === 'string' && query.sortKey.trim() ? query.sortKey.trim() : null
@@ -262,7 +279,7 @@ export default defineEventHandler(async (event) => {
     selectedFormIds = query.formIds.split(',').map((value) => Number(value.trim())).filter((value) => Number.isInteger(value))
   }
 
-  const queryState = { classId, search, selectedDate, selectedFormIds, sortKey, sortDirection, page, pageSize }
+  const queryState = { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize }
 
   // Process Requests to Appropriate Flow
   let result

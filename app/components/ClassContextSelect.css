@@ -2,7 +2,9 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  position: relative;
 }
+
 
 label {
   color: #64748b;
@@ -14,7 +16,8 @@ label {
 
 select {
   min-width: 15rem;
-  padding: 0.7rem 0.9rem;
+  padding: 0.7rem 2.5rem 0.7rem 0.9rem;
+  appearance: none;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 0.65rem;
