@@ -1,16 +1,83 @@
 <script setup lang="ts">
+import { onBeforeRouteLeave } from 'vue-router'
+
 definePageMeta({ ssr: false, layout: "coach" })
 
 const builderSectionRef = ref<HTMLElement | null>(null)
 
 const {
-  builderSubTab, formTitle, editingFormId, questions,
-  formStartDate, formEndDate, historyWeekStart, historyStatusSelection, historyGroupStartDate, historyGroupEndDate, toggleHistoryStatus,
-  formatDate, defaultQuestions,
-  filteredPublishedForms, selectedFormDetails, viewFormDetails,
+  builderSubTab, formTitle, editingFormId, draftFormId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
+  formStartDate, formEndDate, historyStatusSelection, historyStartFrom, historyStartTo, toggleHistoryStatus,
+  formatDate, defaultQuestions, startNewForm, hasUnsavedDraft, historySearchQuery,
+  publishedForms, filteredPublishedForms, selectedFormDetails, viewFormDetails,
   draggedIdx, dragStart, onDrop,
-  addQuestion, publishForm, editPublishedForm, deletePublishedForm, toggleFormPublish, loadPublishedForms,
+  addQuestion, publishForm, saveDraft, editPublishedForm, deletePublishedForm, toggleFormPublish, loadPublishedForms,
 } = useCoach()
+
+const drafts = computed(() => publishedForms.value.filter(form => form.status === 'Draft'))
+const draftsOpen = ref(false)
+watch([builderSubTab, drafts], () => {
+  if (builderSubTab.value !== 'history' || !drafts.value.length) draftsOpen.value = false
+})
+
+let draftSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+const saveDraftAndReturn = async () => {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
+  if (editingFormId.value && !draftFormId.value) {
+    builderSubTab.value = 'history'
+    return
+  }
+
+  try {
+    await saveDraft()
+    builderSubTab.value = 'history'
+  } catch (error) {
+    alert(error instanceof Error ? error.message : 'Your draft could not be saved. Please try again.')
+  }
+}
+
+const saveDraftBeforeExit = (event: Event) => {
+  if (!hasUnsavedDraft.value) return
+  if (event.type === 'beforeunload') {
+    event.preventDefault()
+    ;(event as BeforeUnloadEvent).returnValue = ''
+  }
+  if (builderSubTab.value !== 'creation') return
+  if (editingFormId.value && !draftFormId.value) return
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
+
+  saveDraft().catch((error) => {
+    console.error('Failed to save form draft before exit', error)
+  })
+}
+
+watch(
+  [builderSubTab, formTitle, formStartDate, formEndDate, questions, isPublishingForm],
+  () => {
+    if (draftSaveTimer) clearTimeout(draftSaveTimer)
+    if (isPublishingForm.value || builderSubTab.value !== 'creation' || (editingFormId.value && !draftFormId.value)) return
+
+    draftSaveTimer = setTimeout(() => {
+      if (isPublishingForm.value) return
+      saveDraft().catch((error) => {
+        console.error('Automatic form draft save failed', error)
+      })
+    }, 600)
+  },
+  { deep: true }
+)
+
+onBeforeRouteLeave(async () => {
+  if (builderSubTab.value !== 'creation' || (editingFormId.value && !draftFormId.value)) return
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
+
+  try {
+    await saveDraft()
+  } catch {
+    return window.confirm('The draft could not be saved. Leave this page anyway?')
+  }
+})
 
 const questionTypeLabel = (type: string) => {
   if (type === 'text') return 'Discussion'
@@ -55,6 +122,14 @@ const handleBuilderEnter = (event: KeyboardEvent) => {
 
 onMounted(() => {
   loadPublishedForms()
+  window.addEventListener('beforeunload', saveDraftBeforeExit)
+  window.addEventListener('pagehide', saveDraftBeforeExit)
+})
+
+onBeforeUnmount(() => {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
+  window.removeEventListener('beforeunload', saveDraftBeforeExit)
+  window.removeEventListener('pagehide', saveDraftBeforeExit)
 })
 
 </script>
@@ -117,30 +192,30 @@ onMounted(() => {
 
       <!-- Top bar -->
       <div class="history-header">
-        <h3 class="history-title">{{ editingFormId ? 'Editing Form' : 'Build New Form' }}</h3>
-        <button class="btn-indigo" @click="builderSubTab = 'history';">
-            {{ "Back" }}
-          </button>
+        <h3 class="history-title">{{ editingFormId ? 'Editing Form' : draftFormId ? 'Editing Draft' : 'Build New Form' }}</h3>
+        <button class="btn-indigo" @click="saveDraftAndReturn">
+          Back
+        </button>
       </div>
 
       <div class="creation-content">
         <div class="creation-main">
-      <!-- Week & Day card -->
+      <!-- Form dates -->
       <div class="section-card">
 
-        <!-- Week row -->
-        <div class="week-row">
+        <!-- Date range -->
+        <div class="date-row">
           <div>
-            <p class="field-hint">Selected Dates</p>
-            <h4 class="week-label">{{ formStartDate && formEndDate ? 'From ' + formatDate(formStartDate) + ' to ' + formatDate(formEndDate) : 'Select dates' }}</h4>
+            <p class="field-hint">Form Availability Dates</p>
+            <h4 class="date-label">{{ formStartDate && formEndDate ? 'From ' + formatDate(formStartDate) + ' to ' + formatDate(formEndDate) : 'Select dates' }}</h4>
           </div>
           <div>
-            <label class="field-label">Start Date</label>
-            <input v-model="formStartDate" type="date" class="input-base" data-builder-field="true"  @keydown.enter.prevent="handleBuilderEnter" />
+            <label class="field-label">Form Start Date</label>
+            <input v-model="formStartDate" :min="minimumScheduleDate()" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
           </div>
           <div>
-            <label class="field-label">End Date</label>
-            <input v-model="formEndDate" :min="formStartDate" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
+            <label class="field-label">Form End Date</label>
+            <input v-model="formEndDate" :min="formStartDate > minimumScheduleDate() ? formStartDate : minimumScheduleDate()" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
           </div>
         </div>
 
@@ -239,6 +314,10 @@ onMounted(() => {
                 </div>
               </div>
               <div>
+                <label v-if="q === questions.find(item => item.type === 'video')" class="field-label">
+                  <input type="checkbox" :checked="q.askBook !== false" @change="q.askBook = ($event.target as HTMLInputElement).checked" />
+                  Ask readers if they have a book before showing this video
+                </label>
                 <label class="field-label">YouTube URL</label>
                 <input v-model="q.url" type="text" placeholder="https://youtu.be/..." class="input-field" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
               </div>
@@ -264,20 +343,26 @@ onMounted(() => {
           <h4 class="preview-title">Form Structure Preview</h4>
           <p class="preview-subtitle">Drag items here to reorder questions in the form.</p>
 
-          <template v-if="editingFormId">
-            <button class="btn-indigo preview-cancel-btn" @click="publishForm">Update Form</button>
-            <button class="btn-danger preview-cancel-btn" @click="deletePublishedForm">Delete Form</button>
+          <template v-if="editingFormId && !draftFormId">
+            <button class="btn-indigo preview-cancel-btn" :disabled="isPublishingForm" @click="publishForm">
+              {{ isPublishingForm ? 'Updating…' : 'Update Form' }}
+            </button>
             <button
               class="btn-ghost preview-cancel-btn"
               @click="editingFormId = null; formTitle = ''; questions = defaultQuestions(); builderSubTab = 'history'"
             >Cancel</button>
           </template>
           <template v-else>
-            <button class="btn-indigo preview-cancel-btn" @click="publishForm">Publish Form</button>
+            <p v-if="draftSaveStatus !== 'idle'" class="text-xs font-semibold text-center" :class="draftSaveStatus === 'error' ? 'text-red-600' : 'text-gray-500'">
+              {{ draftSaveStatus === 'saving' ? 'Saving draft…' : draftSaveStatus === 'saved' ? 'Draft saved' : 'Draft save failed' }}
+            </p>
             <button
               class="btn-ghost preview-cancel-btn"
-              @click="formTitle = ''; questions = defaultQuestions(); builderSubTab = 'history'"
-            >Discard</button>
+              @click="saveDraftAndReturn"
+            >Save Draft & Exit</button>
+            <button class="btn-indigo preview-cancel-btn" :disabled="isPublishingForm" @click="publishForm">
+              {{ isPublishingForm ? 'Publishing…' : 'Publish Form' }}
+            </button>
           </template>
 
           <div class="preview-list">
@@ -299,6 +384,9 @@ onMounted(() => {
               <button class="preview-item-delete" @click.stop="removeQuestion(index)">✕</button>
             </div>
           </div>
+          <button v-if="editingFormId || draftFormId" class="btn-danger preview-cancel-btn" :disabled="isPublishingForm" @click="deletePublishedForm()">
+            {{ draftFormId ? 'Delete Draft' : 'Delete Form' }}
+          </button>
         </aside>
       </div>
     </div>
@@ -310,19 +398,32 @@ onMounted(() => {
 
       <div class="history-header">
         <h3 class="history-title">Published Curriculums History</h3>
-        <button
-          class="btn-indigo"
-          @click="builderSubTab = 'creation'; editingFormId = null; formTitle = ''; questions = defaultQuestions()"
-        >+ Create New Form</button>
+        <div class="flex flex-wrap items-center gap-3">
+          <button v-if="drafts.length" type="button" :aria-expanded="draftsOpen" aria-controls="saved-drafts" @click="draftsOpen = !draftsOpen" class="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">
+            Draft
+            <span class="inline-grid min-w-5 place-items-center rounded-full bg-indigo-700 px-1.5 text-xs leading-5 text-white">{{ drafts.length }}</span>
+          </button>
+          <button class="btn-indigo" @click="startNewForm">+ Create New Form</button>
+        </div>
       </div>
+
+      <section v-show="draftsOpen" id="saved-drafts" aria-labelledby="saved-drafts-heading" class="section-card">
+        <h4 id="saved-drafts-heading" class="font-semibold">Saved drafts</h4>
+        <ul class="space-y-2">
+          <li v-for="draft in drafts" :key="draft.id" class="flex items-center justify-between gap-3">
+            <span>{{ draft.title }}</span>
+            <button class="btn-sm-indigo" :aria-label="'Resume ' + draft.title" @click="editPublishedForm(draft)">Resume</button>
+          </li>
+        </ul>
+      </section>
 
       <!-- Filters -->
       <div class="section-card">
+        <div>
+          <label class="field-label" for="form-search">Search forms</label>
+          <input id="form-search" v-model="historySearchQuery" type="search" class="input-base w-full" placeholder="Search by form name..." />
+        </div>
         <div class="history-filters-grid">
-          <div>
-            <label class="field-label">Weekly Date (Find Matching Form Group)</label>
-            <input v-model="historyWeekStart" type="date" class="input-base" />
-          </div>
 
           <div>
             <label class="field-label">Status</label>
@@ -341,13 +442,13 @@ onMounted(() => {
           </div>
 
           <div>
-            <label class="field-label">Form Group Start (From)</label>
-            <input v-model="historyGroupStartDate" type="date" class="input-base" />
+            <label class="field-label">Form Start (From)</label>
+            <input v-model="historyStartFrom" type="date" class="input-base" />
           </div>
 
           <div>
-            <label class="field-label">Form Group Start (To)</label>
-            <input v-model="historyGroupEndDate" type="date" class="input-base" />
+            <label class="field-label">Form Start (To)</label>
+            <input v-model="historyStartTo" type="date" class="input-base" />
           </div>
         </div>
       </div>
@@ -359,17 +460,10 @@ onMounted(() => {
           class="form-row"
           :class="form.status === 'Unpublished' ? 'opacity-60' : ''"
         >
-          <!-- Week/day badge -->
-          <div class="week-badge">
-            <span class="week-badge-label">Week Of</span>
-            <span v-if="form.weekStart" class="week-badge-date">{{ form.weekStart }}</span>
-            <span class="week-badge-day">{{ form.day || 'Daily' }}</span>
-          </div>
-
           <div class="flex-grow">
             <h4 class="form-row-title">{{ form.title }}</h4>
             <p class="form-row-meta">
-              Calculated Date: <span class="text-gray-600">{{ form.date }}</span>
+              Available: <span class="text-gray-600">{{ formatDate(form.startDate) }}{{ form.endDate ? " – " + formatDate(form.endDate) : "" }}</span>
               · {{ form.questions.length }} questions
             </p>
           </div>

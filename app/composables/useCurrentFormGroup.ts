@@ -1,10 +1,9 @@
-import type { FormGroup, Form, FormComponent } from '~~/prisma/generated/client'
+import type { Form, FormComponent } from '~~/prisma/generated/client'
 
 export type CurrentFormGroupState = {
   classes: { id: string; name: string; isEnrolled: boolean }[]
   selectedClassId: string | null
-  activeFormGroup: FormGroup | null
-  forms: Form[]
+  forms: (Form & { FormGroup: { class: string | null } | null })[]
   formComponents: Record<number, FormComponent[]>
 }
 
@@ -13,7 +12,6 @@ export const useCurrentFormGroup = () => {
   const FormGroup = useState<CurrentFormGroupState>('currentFormGroupState', () => ({
     classes: [],
     selectedClassId: null,
-    activeFormGroup: null,
     forms: [],
     formComponents: {}
   }))
@@ -34,7 +32,6 @@ export const useCurrentFormGroup = () => {
     if (!student.value?.id) {
       FormGroup.value.classes = []
       FormGroup.value.selectedClassId = null
-      FormGroup.value.activeFormGroup = null
       FormGroup.value.forms = []
       FormGroup.value.formComponents = {}
       return
@@ -44,8 +41,7 @@ export const useCurrentFormGroup = () => {
       const data = await $fetch<{
         classes: { id: string; name: string; isEnrolled: boolean }[]
         selectedClassId: string | null
-        activeFormGroup: FormGroup | null
-        forms: Form[]
+        forms: (Form & { FormGroup: { class: string | null } | null })[]
         formComponents: Record<number, FormComponent[]>
       }>(`/api/student/${student.value.id}/forms`, {
         query: classId ? { classId } : undefined,
@@ -53,14 +49,12 @@ export const useCurrentFormGroup = () => {
 
       FormGroup.value.classes = data.classes
       FormGroup.value.selectedClassId = data.selectedClassId
-      FormGroup.value.activeFormGroup = data.activeFormGroup
       FormGroup.value.forms = data.forms
       FormGroup.value.formComponents = data.formComponents
     } catch (error) {
       console.error('Failed to load active form group:', error)
       FormGroup.value.classes = []
       FormGroup.value.selectedClassId = null
-      FormGroup.value.activeFormGroup = null
       FormGroup.value.forms = []
       FormGroup.value.formComponents = {}
     }
