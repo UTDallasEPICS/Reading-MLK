@@ -854,7 +854,7 @@
                       "
                     >
                       <div
-                        class="text-center font-black tracking-widest uppercase"
+                        class="text-left font-black tracking-widest uppercase"
                         :style="
                           isCurrentComponentCorrect
                             ? 'color:var(--brand-mint)'
@@ -863,7 +863,7 @@
                       >
                         {{ isCurrentComponentCorrect ? '✨ Great job!' : '💡 Great Try!' }}
                       </div>
-                      <div class="space-y-2 font-medium text-gray-700 [&>:first-child]:mt-2">
+                      <div class="space-y-2 text-left font-medium text-gray-700 [&>:first-child]:mt-2">
                         <template v-if="feedbackReferenceText">
                           <p class="italic"><span v-html="feedbackReferenceText"></span></p>
                           <p
