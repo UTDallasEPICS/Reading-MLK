@@ -1,7 +1,7 @@
 import { prisma } from '../../utils/prisma'
 import { auth } from '../../utils/auth'
 import { emailSchema } from '~~/server/utils/schemas'
-import { mailer, fromAddress } from '../../utils/email'
+import { mailer, fromAddress, appBaseUrl, renderReadingHuddleEmail } from '../../utils/email'
 import crypto from 'node:crypto'
 
 export default defineEventHandler(async (event) => {
@@ -56,20 +56,30 @@ export default defineEventHandler(async (event) => {
     create: { userId: session.user.id, newEmail: newEmail.data, token: tokenHash, expiresAt },
   })
 
-  const confirmUrl = `${process.env.BETTER_AUTH_URL}/api/users/confirm-email-change?token=${tokenPlain}`
+  const confirmUrl = `${appBaseUrl()}/api/users/confirm-email-change?token=${tokenPlain}`
 
   try {
     await mailer.sendMail({
       from: fromAddress(),
       to: newEmail.data,
       subject: 'Confirm your new Reading Huddle email',
-      html: `
-      <p>You requested to change the email on your Reading Huddle account.</p>
-      <p>Click the link below to confirm your new email address:</p>
-      <p><a href="${confirmUrl}">Confirm Email Change</a></p>
-      <p>This link will expire in 1 hour.</p>
-      <p>If you did not request this change, you can ignore this email.</p>
-    `,
+      text: `Confirm your new Reading Huddle email address:\n\n${confirmUrl}\n\nThis link expires in 1 hour. If you did not request this change, ignore this email.`,
+      attachments: [
+        {
+          filename: 'reading-huddle-logo.png',
+          path: `${process.cwd()}/public/logo.png`,
+          cid: 'reading-huddle-logo',
+          contentDisposition: 'inline',
+        },
+      ],
+      html: renderReadingHuddleEmail({
+        title: 'Confirm your email change',
+        preheader: 'Confirm the new email address for your Reading Huddle account.',
+        body: 'Confirm your new email address within one hour to update your Reading Huddle account.',
+        actionText: 'Confirm Email Change',
+        actionUrl: confirmUrl,
+        footerText: 'If you didn’t request this change, ignore this email. Your current address will stay on your account.',
+      }),
     })
   } catch (e) {
     console.error('SMTP send failed', e)
