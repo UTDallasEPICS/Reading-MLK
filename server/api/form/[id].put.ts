@@ -1,3 +1,4 @@
+import { validateFormScheduleUpdate } from '~~/server/utils/form-schedule-update'
 import { prisma } from '~~/server/utils/prisma'
 import { requireClassAccess } from '~~/server/utils/require-session'
 import { formUpdateSchema } from '~~/server/utils/schemas'
@@ -28,6 +29,7 @@ export default eventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Form not found in this class' })
   }
 
+  await validateFormScheduleUpdate(form.id, body.data)
   return await prisma.form.update({
     where: { id: form.id },
     data: { ...body.data, ...(body.data.published ? { isDraft: false } : {}) }

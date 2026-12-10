@@ -153,18 +153,19 @@ export const useCoach = () => {
 
   const getScheduleDateError = () => {
     if (!parseLocalDate(formStartDate.value)) return 'Please select a valid form start date'
-    if (!parseLocalDate(formEndDate.value)) return 'Please select a valid form end date'
-    if (formEndDate.value < formStartDate.value) return 'The form end date must be on or after the form start date'
 
     const formId = editingFormId.value ?? draftFormId.value
     const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(formId))
+    const keepOpenEnded = existingForm && !existingForm.endDate && !formEndDate.value
+    if (!keepOpenEnded && !parseLocalDate(formEndDate.value)) return 'Please select a valid form end date'
+    if (formEndDate.value && formEndDate.value < formStartDate.value) return 'The form end date must be on or after the form start date'
     const scheduleDates = [
       { label: 'Form start date', value: formStartDate.value, original: existingForm?.startDate },
       { label: 'Form end date', value: formEndDate.value, original: existingForm?.endDate },
     ]
 
     for (const date of scheduleDates) {
-      if (date.value < minimumScheduleDate() && date.value !== date.original) {
+      if (date.value && date.value < minimumScheduleDate() && date.value !== date.original) {
         return `${date.label} cannot be in the past`
       }
     }
@@ -352,7 +353,7 @@ export const useCoach = () => {
 
       const payload = {
         startDate: formStartDate.value,
-        endDate: formEndDate.value,
+        endDate: formEndDate.value || null,
         published: false,
         title: formTitle.value.trim() || 'Untitled Draft',
       }
@@ -414,7 +415,7 @@ export const useCoach = () => {
     if (editingFormId.value) {
       const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(editingFormId.value))
       const originalStartDate = existingForm?.startDate || ''
-      const originalEndDate = existingForm?.endDate || originalStartDate
+      const originalEndDate = existingForm?.endDate || ''
       const hasChanges = !existingForm ||
         formTitle.value.trim() !== existingForm.title ||
         formStartDate.value !== originalStartDate ||
@@ -439,7 +440,7 @@ export const useCoach = () => {
           action: 'updateForm',
           id: editingFormId.value,
           startDate: formStartDate.value,
-          endDate: formEndDate.value,
+          endDate: formEndDate.value || null,
           published: true,
           title: formTitle.value,
         })
@@ -461,7 +462,7 @@ export const useCoach = () => {
         action: 'updateForm',
         id: draftId,
         startDate: formStartDate.value,
-        endDate: formEndDate.value,
+        endDate: formEndDate.value || null,
         published: true,
         title: formTitle.value,
       })
@@ -481,7 +482,7 @@ export const useCoach = () => {
   const editPublishedForm = (form: any) => {
     formTitle.value     = form.title
     formStartDate.value = form.startDate || formStartDate.value
-    formEndDate.value   = form.endDate || form.startDate || formStartDate.value
+    formEndDate.value   = form.endDate || ''
     questions.value     = JSON.parse(JSON.stringify(form.questions))
     editingFormId.value = form.status === 'Draft' ? null : form.id
     draftFormId.value = form.status === 'Draft' ? form.id : null
@@ -515,16 +516,13 @@ export const useCoach = () => {
   }
 
   const toggleFormPublish = async (form: any) => {
-// "unpublished" = "nonactive"  b
-// a form being "published" is measured with True and False - boolean value
-    form.status = form.status === 'Active' ? 'Unpublished' : 'Active'
-    const newStatus = form.status === 'Active' ? true : false
-
-    await callFormApi('PUT', {}, {
-      action: 'updateForm',
-      id: form.id,
-      published: newStatus,
-    })
+    const published = form.status !== 'Active'
+    try {
+      await callFormApi('PUT', {}, { action: 'updateForm', id: form.id, published })
+      form.status = published ? 'Active' : 'Unpublished'
+    } catch (error: any) {
+      alert(error?.data?.statusMessage || 'Could not change the form publication status')
+    }
   }
 
   const viewFormDetails = (form: any) => {

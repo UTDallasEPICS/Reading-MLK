@@ -1,3 +1,4 @@
+import { validateFormScheduleUpdate } from '~~/server/utils/form-schedule-update'
 import { Prisma } from '~~/prisma/generated/client'
 import { prisma } from '~~/server/utils/prisma'
 import { requireClassAccess } from '~~/server/utils/require-session'
@@ -586,37 +587,19 @@ export default defineEventHandler(async (event) => {
 
       if (hasOwnField(body, 'startDate')) {
         data.startDate = toDate(body?.startDate, 'startDate') as Date
-        const existing = await prisma.form.findFirst({
-          where: { id: id as number },
-          select: { startDate: true },
-        })
-        if (!existing || formatLocalYmd(data.startDate) !== formatLocalYmd(existing.startDate)) {
-          assertNotPast(data.startDate, 'Form start date')
-        }
+
       }
 
       if (hasOwnField(body, 'endDate')) {
         data.endDate = toDate(body?.endDate, 'endDate', false)
       }
 
-      if (data.startDate || data.endDate) {
-        const existing = await prisma.form.findFirst({
-          where: { id: id as number },
-          select: { startDate: true, endDate: true },
-        })
-        if (!existing) throw createError({ statusCode: 404, statusMessage: 'Form not found' })
-        const nextStartDate = data.startDate ?? existing.startDate
-        const nextEndDate = data.endDate === undefined ? existing.endDate : data.endDate
-        assertDateRange(nextStartDate, nextEndDate, 'Form end date')
-        if (nextEndDate && (!existing.endDate || formatLocalYmd(nextEndDate) !== formatLocalYmd(existing.endDate))) {
-          assertNotPast(nextEndDate, 'Form end date')
-        }
-      }
-
       if (hasOwnField(body, 'published')) {
         data.published = toBoolean(body?.published)
         if (data.published) data.isDraft = false
       }
+
+      await validateFormScheduleUpdate(id as number, data)
 
       if (hasOwnField(body, 'order')) {
         data.order = toInt(body?.order, 'order') as number
