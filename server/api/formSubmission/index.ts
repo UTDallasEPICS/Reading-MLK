@@ -1,3 +1,4 @@
+import { availableOn } from '../../utils/form-availability'
 import { Prisma } from '~~/prisma/generated/client'
 import { prisma } from '../../utils/prisma'
 import { getQuery } from 'h3'
@@ -84,6 +85,7 @@ export default defineEventHandler(async (event) => {
       where: {
         id: body.data.form,
         published: true,
+        ...availableOn(new Date()),
         FormGroup: {
           class: body.data.classId && body.data.classId !== 'all'
             ? body.data.classId

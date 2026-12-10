@@ -7,9 +7,7 @@ type ProgressRecord = {
   id: number
   studentId: number
   studentName: string
-  formGroupId: number
-  formGroupLabel: string
-  formGroupStartDate: string
+  formStart: string
   formId: number
   formTitle: string
   dateCompleted: string
@@ -43,7 +41,7 @@ type FormOption = {
   title: string
 }
 
-type RecordSortKey = 'studentName' | 'formGroupLabel' | 'formTitle' | 'dateCompleted'
+type RecordSortKey = 'studentName' | 'formStart' | 'formTitle' | 'dateCompleted'
 type GroupSortKey = 'studentName' | 'formsCompleted' | 'lastSubmitted'
 type MissingSortKey = 'studentName' | 'missingFormsCount' | 'lastSubmitted'
 
@@ -378,10 +376,10 @@ async function exportCurrentTable() {
     }
 
     const rows: Array<Array<string | number>> = [
-      ['Student Name', 'Form Group / Week', 'Specific Form', 'Date Completed'],
+      ['Student Name', 'Form Start', 'Specific Form', 'Date Completed'],
       ...response.rows.map((record) => [
         record.studentName,
-        record.formGroupLabel,
+        record.formStart,
         record.formTitle,
         record.dateCompleted,
       ]),
@@ -617,6 +615,7 @@ onMounted(async () => {
             <th @click="toggleRecordSort('studentName')" class="cursor-pointer select-none">
               Student Name {{ getSortIndicator('studentName', recordSortKey, recordSortDirection) }}
             </th>
+            <th @click="toggleRecordSort('formStart')" class="cursor-pointer select-none">Form Start {{ getSortIndicator('formStart', recordSortKey, recordSortDirection) }}</th>
             <th @click="toggleRecordSort('formTitle')" class="cursor-pointer select-none centered-column">
               Specific Form {{ getSortIndicator('formTitle', recordSortKey, recordSortDirection) }}
             </th>
@@ -647,6 +646,7 @@ onMounted(async () => {
                 <span>{{ record.studentName }}</span>
               </div>
             </td>
+            <td>{{ record.formStart }}</td>
             <td class="specific-form-column">{{ record.formTitle }}</td>
             <td class="last-active date-completed-column">{{ record.dateCompleted }}</td>
           </tr>

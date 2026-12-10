@@ -158,7 +158,7 @@ async function getCompletedRecords(queryState: any) {
     if (sortKey === 'studentName') orderBy = { Student: { name: sortDirection } }
     else if (sortKey === 'formTitle') orderBy = { Form: { title: sortDirection } }
     else if (sortKey === 'dateCompleted') orderBy = { submissionDate: sortDirection }
-    else if (sortKey === 'formGroupLabel') orderBy = { Form: { FormGroup: { startDate: sortDirection } } }
+    else if (sortKey === 'formStart') orderBy = { Form: { startDate: sortDirection } }
   }
 
   const [totalCount, submissions] = await Promise.all([
@@ -170,22 +170,19 @@ async function getCompletedRecords(queryState: any) {
       take: pageSize,
       include: {
         Student: { select: { id: true, name: true } },
-        Form: { select: { id: true, title: true, FormGroup: { select: { id: true, startDate: true } } } },
+        Form: { select: { id: true, title: true, startDate: true } },
       },
     }),
   ])
 
   // Transform and flatten for frontend table formats
   const rows = submissions.map((submission) => {
-    const groupStart = submission.Form.FormGroup.startDate
     const completedAt = submission.submissionDate
     return {
       id: submission.id,
       studentId: submission.Student.id,
       studentName: submission.Student.name,
-      formGroupId: submission.Form.FormGroup.id,
-      formGroupLabel: `Week of ${formatDisplayDateUtc(groupStart)}`,
-      formGroupStartDate: formatYmdUtc(groupStart),
+      formStart: formatDisplayDateUtc(submission.Form.startDate),
       formId: submission.Form.id,
       formTitle: submission.Form.title || `Form ${submission.Form.id}`,
       dateCompleted: formatDisplayDateUtc(completedAt),
@@ -275,6 +272,7 @@ async function getMissingRecords(queryState: any) {
   const weekBounds = selectedDate ? getWeekBoundsDates(selectedDate) : null
   const expectedForms = await prisma.form.findMany({
     where: {
+      published: true,
       FormGroup: {
         class: classId,
       },
