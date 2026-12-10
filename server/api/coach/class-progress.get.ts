@@ -108,19 +108,8 @@ const getWeekOption = (date: Date) => {
 }
 
 const getFormAvailabilityFilter = (mondayDate: Date, sundayDate: Date) => ({
-  OR: [
-    {
-      startDate: { lte: sundayDate },
-      endDate: { gte: mondayDate },
-    },
-    {
-      endDate: null,
-      FormGroup: {
-        startDate: { lte: sundayDate },
-        OR: [{ endDate: null }, { endDate: { gte: mondayDate } }],
-      },
-    },
-  ],
+  startDate: { lte: sundayDate },
+  OR: [{ endDate: null }, { endDate: { gte: mondayDate } }],
 })
 
 // HELPER: Fetches a standard list of individual completed records.
@@ -360,21 +349,19 @@ export default defineEventHandler(async (event) => {
   if (query.mode === 'weeks') {
     const forms = await prisma.form.findMany({
       where: {
+        published: true,
         FormGroup: { class: classId },
       },
       select: {
         startDate: true,
         endDate: true,
-        FormGroup: {
-          select: { startDate: true, endDate: true },
-        },
       },
     })
     const weekOptions = new Map<string, { value: string; label: string }>()
     const now = new Date()
     for (const form of forms) {
-      const startDate = form.endDate ? form.startDate : form.FormGroup.startDate
-      const endDate = form.endDate ?? form.FormGroup.endDate ?? (startDate > now ? startDate : now)
+      const startDate = form.startDate
+      const endDate = form.endDate ?? (startDate > now ? startDate : now)
       const firstMonday = getWeekMondayUtc(startDate)
       const lastMonday = getWeekMondayUtc(endDate)
 
@@ -398,6 +385,7 @@ export default defineEventHandler(async (event) => {
     const weekBounds = selectedDate ? getWeekBoundsDates(selectedDate) : null
     const forms = await prisma.form.findMany({
       where: {
+        published: true,
         FormGroup: { class: classId },
         ...(weekBounds
           ? getFormAvailabilityFilter(weekBounds.mondayDate, weekBounds.sundayDate)

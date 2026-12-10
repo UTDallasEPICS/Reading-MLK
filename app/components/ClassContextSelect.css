@@ -5,18 +5,6 @@
   position: relative;
 }
 
-.class-context-select::after {
-  position: absolute;
-  top: 50%;
-  right: 0.9rem;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-right: 1.5px solid #64748b;
-  border-bottom: 1.5px solid #64748b;
-  content: '';
-  pointer-events: none;
-  transform: translateY(-70%) rotate(45deg);
-}
 
 label {
   color: #64748b;
