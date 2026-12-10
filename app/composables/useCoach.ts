@@ -73,18 +73,6 @@ export const useCoach = () => {
     choices: Array.isArray(question.choices) ? question.choices : [],
   })
 
-  const toApiQuestionText = (question: any, fallbackTitle: string) => {
-    if (typeof question.text === 'string' && question.text.trim()) {
-      return question.text.trim()
-    }
-
-    if (typeof question.reference === 'string' && question.reference.trim()) {
-      return question.reference.trim()
-    }
-
-    return fallbackTitle || 'Untitled question'
-  }
-
   const mapApiFormToUi = (form: any) => {
     const questionList = Array.isArray(form.questions) ? form.questions : []
 
@@ -99,6 +87,7 @@ export const useCoach = () => {
       status: form.status || (form.published ? 'Active' : 'Unpublished'),
       questions: questionList.map((question: any, index: number) => ({
         id: Number(question.id ?? index + 1),
+        persistedId: Number(question.id),
         type: question.type || question.questionType || 'text',
         text: question.text || question.questionText || '',
         textEs: question.questionOptions?.textEs || '',
@@ -285,48 +274,18 @@ export const useCoach = () => {
     questions.value.push(q)
   }
 
-  const syncFormQuestions = async (formId: number, existingQuestions: any[] = []) => {
-    const existingIds = new Set<number>(
-      existingQuestions
-        .map((question: any) => Number(question.id))
-        .filter((id: number) => Number.isInteger(id) && id > 0)
-    )
-
-    for (let index = 0; index < questions.value.length; index++) {
-      const question = questions.value[index]
-      const id = Number(question.id)
-      const payload = {
-        order: index,
-        questionType: question.type,
-        questionText: toApiQuestionText(question, formTitle.value),
-        questionOptions: buildQuestionOptions(question),
-      }
-
-      if (Number.isInteger(id) && existingIds.has(id)) {
-        await callFormApi('PUT', {}, { action: 'updateComponent', id, ...payload })
-        existingIds.delete(id)
-      } else {
-        const response = await callFormApi<any>('POST', {}, {
-          action: 'createComponent',
-          form: formId,
-          ...payload,
-        })
-        if (response?.data?.id) {
-          question.id = Number(response.data.id)
-        }
-      }
-    }
-
-    for (const id of existingIds) {
-      await callFormApi('DELETE', {}, { action: 'deleteComponent', id })
-    }
-  }
+  const serializeQuestion = (question: any) => ({
+    id: question.persistedId,
+    questionType: question.type,
+    questionText: question.text ?? '',
+    questionOptions: buildQuestionOptions(question),
+  })
 
   let draftSavePromise: Promise<void> | null = null
   let draftSaveQueued = false
 
   const draftSnapshot = () => JSON.stringify([formTitle.value, formStartDate.value, formEndDate.value,
-    questions.value.map(({ id, ...content }) => content)])
+    questions.value.map(({ id, persistedId, ...content }) => content)])
   const initialDraft = useState('initialDraftSnapshot', () => '')
   const hasUnsavedDraft = computed(() => builderSubTab.value === 'creation' && !editingFormId.value && initialDraft.value !== draftSnapshot())
   const startNewForm = () => {
@@ -351,7 +310,9 @@ export const useCoach = () => {
       const dateError = getScheduleDateError()
       if (dateError) throw new Error(dateError)
 
+      const savingQuestions = [...questions.value]
       const payload = {
+        questions: savingQuestions.map(serializeQuestion),
         startDate: formStartDate.value,
         endDate: formEndDate.value || null,
         published: false,
@@ -374,9 +335,9 @@ export const useCoach = () => {
       }
 
       draftFormId.value = Number(draft.id)
-      const forms = await callFormApi<any[]>('GET', { action: 'listForms' })
-      const existingDraft = (forms ?? []).find((form) => Number(form.id) === draftFormId.value)
-      await syncFormQuestions(draftFormId.value, existingDraft?.questions ?? [])
+      savingQuestions.forEach((question, index) => {
+        question.persistedId = draft.questions[index].id
+      })
       initialDraft.value = savingSnapshot
       draftSaveStatus.value = 'saved'
       await loadPublishedForms()
@@ -437,6 +398,7 @@ export const useCoach = () => {
     try {
       if (editingFormId.value) {
         await callFormApi('PUT', {}, {
+          questions: questions.value.map(serializeQuestion),
           action: 'updateForm',
           id: editingFormId.value,
           startDate: formStartDate.value,
@@ -445,8 +407,6 @@ export const useCoach = () => {
           title: formTitle.value,
         })
 
-        const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(editingFormId.value))
-        await syncFormQuestions(editingFormId.value, existingForm?.questions ?? [])
         await loadPublishedForms()
         editingFormId.value = null
         builderSubTab.value = 'history'
@@ -473,7 +433,7 @@ export const useCoach = () => {
       alert('Form published successfully')
     } catch (error) {
       console.error('Failed to publish form', error)
-      alert('Failed to publish form. Please try again.')
+      alert((error as any)?.data?.statusMessage || 'Failed to publish form. Please try again.')
     } finally {
       isPublishingForm.value = false
     }

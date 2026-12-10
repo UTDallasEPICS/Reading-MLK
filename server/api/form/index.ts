@@ -1,3 +1,4 @@
+import { parseFormQuestions, questionWrites, validatePublishedQuestions } from '~~/server/utils/form-questions'
 import { validateFormScheduleUpdate } from '~~/server/utils/form-schedule-update'
 import { Prisma } from '~~/prisma/generated/client'
 import { prisma } from '~~/server/utils/prisma'
@@ -447,6 +448,12 @@ export default defineEventHandler(async (event) => {
           order,
       }
 
+      if (hasOwnField(body, 'questions')) {
+        const questions = parseFormQuestions(body?.questions)
+        if (published) validatePublishedQuestions(questions)
+        createData.Components = { create: questionWrites(questions).create }
+      }
+
       if (title) {
         createData.title = title
       }
@@ -610,9 +617,16 @@ export default defineEventHandler(async (event) => {
         data.title = title || null
       }
 
+      const questions = hasOwnField(body, 'questions') ? parseFormQuestions(body?.questions) : undefined
+      if (data.published) {
+        validatePublishedQuestions(questions ?? await prisma.formComponent.findMany({
+          where: { form: id as number }, orderBy: { order: 'asc' },
+        }))
+      }
+
       const updated = await prisma.form.update({
         where: { id: id as number },
-        data: data as Prisma.FormUncheckedUpdateInput,
+        data: { ...data as Prisma.FormUncheckedUpdateInput, ...(questions && { Components: questionWrites(questions) }) },
         include: formInclude,
       })
 
