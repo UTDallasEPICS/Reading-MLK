@@ -98,7 +98,7 @@ watch(settings, (newSettings) => {
     >
       <NuxtLink
         to="/reader"
-        aria-label="Return to reader"
+        :aria-label="settings.language === 'es' ? 'Volver al lector' : 'Return to reader'"
         class="absolute top-3 right-5 text-2xl leading-none text-gray-500 transition-colors hover:text-red-600"
       >
         ×
