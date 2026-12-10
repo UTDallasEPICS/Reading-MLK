@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
       ...availableOn(now),
     },
     orderBy: [{ startDate: 'desc' }, { order: 'asc' }, { id: 'asc' }],
-    include: { Components: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+    include: { FormGroup: { select: { class: true } }, Components: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
   })
 
   return {

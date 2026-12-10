@@ -11,12 +11,6 @@
   const { completedFormIds, loadProgress } = useCurrentStudentProgress()
   const checkingStudent = ref(true)
   const completedAvailableForms = computed(() => FormGroup.value.forms.filter(form => completedFormIds.value.includes(form.id)).length)
-  const featuredForm = computed(
-    () =>
-      FormGroup.value.forms.find((form) => !completedFormIds.value.includes(form.id)) ??
-      FormGroup.value.forms[0] ??
-      null
-  )
 
   onMounted(async () => {
     if (!student.value) {
@@ -227,7 +221,7 @@
                 Today's Challenge
               </p>
               <h3 class="font-heading text-3xl font-black">
-                {{ featuredForm ? `Start ${featuredForm.title}` : 'Choose a Form' }}
+                View Class Forms
               </h3>
               <p class="mt-1 text-base font-medium opacity-80">
                 {{ completedAvailableForms }} of {{ totalForms }} available forms completed.

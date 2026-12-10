@@ -3,7 +3,7 @@ import type { Form, FormComponent } from '~~/prisma/generated/client'
 export type CurrentFormGroupState = {
   classes: { id: string; name: string; isEnrolled: boolean }[]
   selectedClassId: string | null
-  forms: Form[]
+  forms: (Form & { FormGroup: { class: string | null } | null })[]
   formComponents: Record<number, FormComponent[]>
 }
 
@@ -41,7 +41,7 @@ export const useCurrentFormGroup = () => {
       const data = await $fetch<{
         classes: { id: string; name: string; isEnrolled: boolean }[]
         selectedClassId: string | null
-        forms: Form[]
+        forms: (Form & { FormGroup: { class: string | null } | null })[]
         formComponents: Record<number, FormComponent[]>
       }>(`/api/student/${student.value.id}/forms`, {
         query: classId ? { classId } : undefined,

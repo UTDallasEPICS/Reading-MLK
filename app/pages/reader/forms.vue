@@ -31,6 +31,8 @@
     )
   })
 
+  const route = useRoute()
+
   onMounted(async () => {
     if (!student.value) {
       await restoreStudent()
@@ -39,7 +41,8 @@
       await navigateTo('/reader/profile')
       return
     }
-    await loadActiveFormGroup()
+    const { classId } = route.query
+    await loadActiveFormGroup(typeof classId === 'string' ? classId : null)
     await loadProgress()
     dataLoaded.value = true
   })
@@ -682,17 +685,13 @@
             <!-- Progress bar -->
             <div class="absolute top-0 left-0 h-2 w-full bg-gray-100">
               <div
-                class="h-full transition-all duration-500"
-                style="background: var(--brand-indigo)"
+                class="h-full bg-[#4f46e5] transition-all duration-500"
                 :style="`width:${((currentComponentID + 1) / currentFormComponents.length) * 100}%`"
               />
             </div>
 
             <div class="mt-2 mb-4 flex items-center justify-between">
               <div>
-                <h3 class="font-heading text-2xl font-bold" style="color: var(--brand-dark)">
-                  {{ activeForm?.title }}
-                </h3>
                 <p class="font-bold text-gray-400">
                   Step {{ Number(currentComponentID) + 1 }} of {{ currentFormComponents?.length }}
                 </p>
@@ -855,7 +854,7 @@
                       "
                     >
                       <div
-                        class="mb-2 flex items-center gap-2 font-black tracking-widest uppercase"
+                        class="text-center font-black tracking-widest uppercase"
                         :style="
                           isCurrentComponentCorrect
                             ? 'color:var(--brand-mint)'
@@ -864,7 +863,7 @@
                       >
                         {{ isCurrentComponentCorrect ? '✨ Great job!' : '💡 Great Try!' }}
                       </div>
-                      <div class="space-y-2 font-medium text-gray-700">
+                      <div class="space-y-2 font-medium text-gray-700 [&>:first-child]:mt-2">
                         <template v-if="feedbackReferenceText">
                           <p class="italic"><span v-html="feedbackReferenceText"></span></p>
                           <p
