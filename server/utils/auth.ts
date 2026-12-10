@@ -43,13 +43,10 @@ export const auth = betterAuth({
             html: renderReadingHuddleEmail({
               title: 'Sign in to Reading Huddle',
               preheader: 'Use this secure link to sign in to your Reading Huddle account.',
-              body: [
-                'Click the button below to securely sign in. This link will work for a short time and can only be used once.',
-                'If you did not request this sign-in link, you can safely ignore this email.',
-              ],
+              body: 'Use this one-time link to sign in. It expires shortly.',
               actionText: 'Sign in',
               actionUrl: url,
-              footerText: 'For your security, do not share this link with anyone.',
+              footerText: 'Keep this link private. If you didn’t request it, you can ignore this email.',
             }),
           })
         } catch (e) {

@@ -75,14 +75,10 @@ export default defineEventHandler(async (event) => {
       html: renderReadingHuddleEmail({
         title: 'Confirm your email change',
         preheader: 'Confirm the new email address for your Reading Huddle account.',
-        body: [
-          'You requested to change the email address on your Reading Huddle account.',
-          'Use the button below to confirm your new address. This link expires in 1 hour.',
-          'If you did not request this change, you can safely ignore this email.',
-        ],
+        body: 'Confirm your new email address within one hour to update your Reading Huddle account.',
         actionText: 'Confirm Email Change',
         actionUrl: confirmUrl,
-        footerText: 'Your email address will not change until you confirm this request.',
+        footerText: 'If you didn’t request this change, ignore this email. Your current address will stay on your account.',
       }),
     })
   } catch (e) {

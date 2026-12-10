@@ -37,12 +37,12 @@ export function renderReadingHuddleEmail({
 }: {
   title: string
   preheader: string
-  body: string[]
+  body: string
   actionText: string
   actionUrl: string
   footerText: string
 }) {
-  const safeBody = body.map((paragraph) => escapeHtml(paragraph))
+  const safeBody = escapeHtml(body)
   const safeTitle = escapeHtml(title)
   const safeActionText = escapeHtml(actionText)
   const safeActionUrl = escapeHtml(actionUrl)
@@ -53,37 +53,43 @@ export function renderReadingHuddleEmail({
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <style>
+      @media (prefers-color-scheme: dark) {
+        .canvas { background:#141a2a !important; }
+        .card { background:#20283b !important; }
+        .heading { color:#fff4df !important; }
+        .copy, .footnote { color:#d3d6df !important; }
+        .action { background:#f2bf64 !important; color:#182139 !important; }
+      }
+    </style>
     <title>${safeTitle}</title>
   </head>
   <body style="margin:0;padding:0;background:#f8efe5;font-family:Arial,Helvetica,sans-serif;color:#111a3b;">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</div>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8efe5;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="canvas" style="background:#f8efe5;">
       <tr>
         <td align="center" style="padding:32px 16px;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 12px 32px rgba(17,26,59,0.12);">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="card" style="max-width:520px;background:#fffdf8;border-top:4px solid #b97d30;border-radius:12px;">
             <tr>
-              <td align="center" style="padding:28px 32px 20px;border-bottom:1px solid #f1e7dc;">
-                <img src="cid:reading-huddle-logo" width="96" height="96" alt="Reading Huddle" style="display:block;width:96px;height:96px;object-fit:contain;">
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:36px 32px 32px;">
-                <h1 style="margin:0 0 20px;font-size:28px;line-height:1.2;color:#111a3b;">${safeTitle}</h1>
-                ${safeBody.map((paragraph) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#4b5563;">${paragraph}</p>`).join('\n')}
+              <td style="padding:24px;">
+                <a href="${escapeHtml(readingHuddleUrl('/'))}" style="display:inline-block;background-color:#fff4df;background-image:linear-gradient(#fff4df,#fff4df);border-radius:50%;padding:5px;">
+                  <img src="cid:reading-huddle-logo" width="68" height="68" alt="Reading Huddle home" style="display:block;border:0;">
+                </a>
+                <h1 class="heading" style="margin:16px 0 10px;font-family:Georgia,serif;font-size:30px;line-height:1.18;color:#182139;">${safeTitle}</h1>
+                <p class="copy" style="margin:0;font-size:16px;line-height:1.55;color:#465065;">${safeBody}</p>
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;">
                   <tr>
-                    <td align="center" bgcolor="#eba92f" style="border-radius:999px;">
-                      <a href="${safeActionUrl}" style="display:inline-block;padding:14px 24px;font-size:16px;font-weight:bold;line-height:20px;text-decoration:none;color:#111a3b;border-radius:999px;">${safeActionText}</a>
+                    <td align="center" bgcolor="#182139" class="action" style="border-radius:8px;">
+                      <a href="${safeActionUrl}" class="action" style="display:inline-block;padding:14px 24px;font-size:16px;font-weight:bold;line-height:20px;text-decoration:none;color:#ffffff;border-radius:8px;">${safeActionText}</a>
                     </td>
                   </tr>
                 </table>
-                <p style="margin:20px 0 0;font-size:13px;line-height:1.5;color:#6b7280;">${safeFooter}</p>
+                <p class="footnote" style="border-top:1px solid #c9bba7;padding-top:14px;margin:20px 0 0;font-size:13px;line-height:1.5;color:#6b7280;">${safeFooter}</p>
               </td>
             </tr>
           </table>
-          <p style="margin:18px 0 0;font-size:12px;line-height:1.5;color:#7c6f62;">
-            <a href="${escapeHtml(readingHuddleUrl('/'))}" style="color:#7c6f62;text-decoration:underline;">Reading Huddle</a>
-          </p>
+
         </td>
       </tr>
     </table>
