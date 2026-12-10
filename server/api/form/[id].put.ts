@@ -30,6 +30,6 @@ export default eventHandler(async (event) => {
 
   return await prisma.form.update({
     where: { id: form.id },
-    data: body.data
+    data: { ...body.data, ...(body.data.published ? { isDraft: false } : {}) }
   })
  })

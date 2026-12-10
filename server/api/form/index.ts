@@ -194,6 +194,7 @@ const mapForm = (
     startDate: Date
     endDate: Date | null
     published: boolean
+    isDraft: boolean
     formGroup: number
     title: string
     Components?: Array<{
@@ -219,7 +220,7 @@ const mapForm = (
     formGroup: form.formGroup,
     formGroupStartDate: formatIsoDate(groupStartDate),
     formGroupEndDate: formatIsoDate(groupEndDate),
-    status: form.published ? 'Active' : 'Unpublished',
+    status: form.isDraft ? 'Draft' : form.published ? 'Active' : 'Unpublished',
     day: formatDayName(startDate),
     date: formatDisplayDate(startDate),
     title: form.title ?? `Form ${form.id}`,
@@ -441,6 +442,7 @@ export default defineEventHandler(async (event) => {
           startDate,
           endDate,
           published,
+          isDraft: !published,
           order,
       }
 
@@ -569,6 +571,7 @@ export default defineEventHandler(async (event) => {
         formGroup?: number
         startDate?: Date
         endDate?: Date | null
+        isDraft?: boolean
         published?: boolean
         order?: number
         title?: string | null
@@ -612,6 +615,7 @@ export default defineEventHandler(async (event) => {
 
       if (hasOwnField(body, 'published')) {
         data.published = toBoolean(body?.published)
+        if (data.published) data.isDraft = false
       }
 
       if (hasOwnField(body, 'order')) {

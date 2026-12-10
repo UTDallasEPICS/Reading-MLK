@@ -150,6 +150,7 @@ model Form {
   startDate             DateTime
   endDate               DateTime?
   published             Boolean   @default(false)
+  isDraft               Boolean   @default(false)
   formGroup             Int
   title                 String
 

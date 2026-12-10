@@ -204,6 +204,7 @@ export const useCoach = () => {
 
   const filteredPublishedForms = computed(() =>
     publishedForms.value.filter((form) => {
+      if (form.status === 'Draft') return false
       const search = historySearchQuery.value.trim().toLocaleLowerCase()
       const matchesSearch = !search || String(form.title || '').toLocaleLowerCase().includes(search)
       const isActive = form.status === 'Active'
@@ -482,8 +483,8 @@ export const useCoach = () => {
     formStartDate.value = form.startDate || formStartDate.value
     formEndDate.value   = form.endDate || form.startDate || formStartDate.value
     questions.value     = JSON.parse(JSON.stringify(form.questions))
-    editingFormId.value = form.status === 'Active' ? form.id : null
-    draftFormId.value = form.status === 'Active' ? null : form.id
+    editingFormId.value = form.status === 'Draft' ? null : form.id
+    draftFormId.value = form.status === 'Draft' ? form.id : null
     initialDraft.value = draftSnapshot()
     draftSaveStatus.value = 'idle'
     builderSubTab.value = 'creation'

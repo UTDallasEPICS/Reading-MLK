@@ -9,10 +9,16 @@ const {
   builderSubTab, formTitle, editingFormId, draftFormId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
   formStartDate, formEndDate, historyStatusSelection, historyStartFrom, historyStartTo, toggleHistoryStatus,
   formatDate, defaultQuestions, startNewForm, hasUnsavedDraft, historySearchQuery,
-  filteredPublishedForms, selectedFormDetails, viewFormDetails,
+  publishedForms, filteredPublishedForms, selectedFormDetails, viewFormDetails,
   draggedIdx, dragStart, onDrop,
   addQuestion, publishForm, saveDraft, editPublishedForm, deletePublishedForm, toggleFormPublish, loadPublishedForms,
 } = useCoach()
+
+const drafts = computed(() => publishedForms.value.filter(form => form.status === 'Draft'))
+const draftsOpen = ref(false)
+watch([builderSubTab, drafts], () => {
+  if (builderSubTab.value !== 'history' || !drafts.value.length) draftsOpen.value = false
+})
 
 let draftSaveTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -392,11 +398,24 @@ onBeforeUnmount(() => {
 
       <div class="history-header">
         <h3 class="history-title">Published Curriculums History</h3>
-        <button
-          class="btn-indigo"
-          @click="startNewForm"
-        >+ Create New Form</button>
+        <div class="flex flex-wrap items-center gap-3">
+          <button v-if="drafts.length" type="button" :aria-expanded="draftsOpen" aria-controls="saved-drafts" @click="draftsOpen = !draftsOpen" class="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">
+            Draft
+            <span class="inline-grid min-w-5 place-items-center rounded-full bg-indigo-700 px-1.5 text-xs leading-5 text-white">{{ drafts.length }}</span>
+          </button>
+          <button class="btn-indigo" @click="startNewForm">+ Create New Form</button>
+        </div>
       </div>
+
+      <section v-show="draftsOpen" id="saved-drafts" aria-labelledby="saved-drafts-heading" class="section-card">
+        <h4 id="saved-drafts-heading" class="font-semibold">Saved drafts</h4>
+        <ul class="space-y-2">
+          <li v-for="draft in drafts" :key="draft.id" class="flex items-center justify-between gap-3">
+            <span>{{ draft.title }}</span>
+            <button class="btn-sm-indigo" :aria-label="'Resume ' + draft.title" @click="editPublishedForm(draft)">Resume</button>
+          </li>
+        </ul>
+      </section>
 
       <!-- Filters -->
       <div class="section-card">
