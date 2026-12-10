@@ -1,9 +1,6 @@
 // composables/useCoach.ts
 // Place this at: app/composables/useCoach.ts
-import dayjs from 'dayjs'
-import utc from 'dayjs/plugin/utc'
 
-dayjs.extend(utc)
 export const useCoach = () => {
   const { classId } = useSelectedClass()
   const callFormApi = async <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', params: Record<string, unknown> = {}, body?: Record<string, unknown>): Promise<T> => {
@@ -53,7 +50,7 @@ export const useCoach = () => {
   }
 
   const parseDateToYmd = (value: string) => {
-    const parsed = parseLocalDate(value)
+    const parsed = parseLocalDate(value.split('T')[0] ?? value)
 
     if (parsed) {
       return formatYmdLocal(parsed)
@@ -72,6 +69,7 @@ export const useCoach = () => {
     reference: question.reference ?? '',
     referenceEs: question.referenceEs ?? '',
     url: question.url ?? '',
+    ...(question.type === 'video' ? { askBook: question.askBook !== false } : {}),
     choices: Array.isArray(question.choices) ? question.choices : [],
   })
 
@@ -92,7 +90,6 @@ export const useCoach = () => {
 
     return {
       id: Number(form.id),
-      weekStart: parseDateToYmd(form.weekStart || form.startDate || ''),
       startDate: parseDateToYmd(form.startDate || ''),
       endDate: parseDateToYmd(form.endDate || ''),
       formGroup: Number(form.formGroup),
@@ -108,6 +105,7 @@ export const useCoach = () => {
         reference: question.questionOptions?.reference || '',
         referenceEs: question.questionOptions?.referenceEs || '',
         url: question.questionOptions?.url || '',
+        ...(question.questionType === 'video' || question.type === 'video' ? { askBook: question.questionOptions?.askBook !== false } : {}),
         choices: Array.isArray(question.questionOptions?.choices) ? question.questionOptions.choices : question.choices,
       })),
     }
@@ -118,33 +116,29 @@ export const useCoach = () => {
   const formTitle      = useState('formTitle', () => '')
   const editingFormId  = useState<number | null>('editingFormId', () => null)
   const draftFormId    = useState<number | null>('draftFormId', () => null)
-  const formGroupId    = useState<number | null>('builderFormGroupId', () => null)
   const isPublishingForm = useState('isPublishingForm', () => false)
   const draftSaveStatus = useState<'idle' | 'saving' | 'saved' | 'error'>('draftSaveStatus', () => 'idle')
   const questions      = useState<any[]>('questions', () => [])
 
-  // Date range — default to the current week
+  // Announcements retain their Monday-based filter.
   const todayDate = new Date()
   const dayOff = (todayDate.getDay() + 6) % 7
   const mon = new Date(todayDate)
   mon.setDate(todayDate.getDate() - dayOff)
   const monStr = formatYmdLocal(mon)
-  const sun = new Date(mon)
-  sun.setDate(mon.getDate() + 6)
   const todayStr = formatYmdLocal(todayDate)
   const minimumScheduleDate = () => formatYmdLocal(new Date())
 
   const formStartDate    = useState('formStartDate', () => todayStr)
-  const formEndDate      = useState('formEndDate', () => formatYmdLocal(sun))
+  const formEndDate      = useState('formEndDate', () => todayStr)
   watch(formStartDate, (startDate) => {
     if (parseLocalDate(startDate) && formEndDate.value && formEndDate.value < startDate) {
       formEndDate.value = startDate
     }
   }, { immediate: true })
-  const historyWeekStart = useState('historyWeekStart', () => '')
   const historyStatusSelection = useState<Array<'published' | 'unpublished'>>('historyStatusSelection', () => ['published', 'unpublished'])
-  const historyGroupStartDate = useState('historyGroupStartDate', () => '')
-  const historyGroupEndDate = useState('historyGroupEndDate', () => '')
+  const historyStartFrom = useState('historyStartFrom', () => '')
+  const historyStartTo = useState('historyStartTo', () => '')
   const historySearchQuery = useState('historySearchQuery', () => '')
   const selectedFormDetails = useState<any | null>('selectedFormDetails', () => null)
 
@@ -179,19 +173,6 @@ export const useCoach = () => {
   }
 
   // ── Helpers ──
-  const getLastMonday = (dateStr: string) => {
-    const d = parseLocalDate(dateStr)
-    if (!d) return ''
-
-    const day = d.getDay()
-    const diffToMonday = day === 0 ? -6 : 1 - day
-
-    const monday = new Date(d)
-    monday.setDate(d.getDate() + diffToMonday)
-
-    return formatYmdLocal(monday)
-  }
-
   const formatDate = (dateStr: string): string => {
     if (!dateStr) return ''
 
@@ -230,17 +211,17 @@ export const useCoach = () => {
       const matchesUnpublished = historyStatusSelection.value.includes('unpublished') && !isActive
       const matchesStatus = matchesPublished || matchesUnpublished
 
-      const matchesGroupStart =
-        !historyGroupStartDate.value ||
-        !form.weekStart ||
-        form.weekStart >= historyGroupStartDate.value
+      const matchesFrom =
+        !historyStartFrom.value ||
+        !form.startDate ||
+        form.startDate >= historyStartFrom.value
 
-      const matchesGroupEnd =
-        !historyGroupEndDate.value ||
-        !form.weekStart ||
-        form.weekStart <= historyGroupEndDate.value
+      const matchesTo =
+        !historyStartTo.value ||
+        !form.startDate ||
+        form.startDate <= historyStartTo.value
 
-      return matchesSearch && matchesStatus && matchesGroupStart && matchesGroupEnd
+      return matchesSearch && matchesStatus && matchesFrom && matchesTo
     })
   )
 
@@ -253,7 +234,6 @@ export const useCoach = () => {
     try {
       const forms = await callFormApi<any[]>('GET', {
         action: 'listForms',
-        weeklyDate: historyWeekStart.value || undefined,
       })
       publishedForms.value = (forms ?? []).map(mapApiFormToUi)
     } catch (error) {
@@ -261,56 +241,13 @@ export const useCoach = () => {
     }
   }
 
-  const syncGroupRangeFromWeeklyDate = async () => {
-    if (!classId.value) {
-      historyGroupStartDate.value = ''
-      historyGroupEndDate.value = ''
-      return
-    }
-
-    if (!historyWeekStart.value) {
-      historyGroupStartDate.value = ''
-      historyGroupEndDate.value = ''
-      return
-    }
-
-    const fallbackWeekStart = getLastMonday(historyWeekStart.value)
-    const fallbackWeekEnd = dayjs.utc(fallbackWeekStart).add(6, 'day').format('YYYY-MM-DD')
-
-    try {
-      const result = await callFormApi<{
-        found: boolean
-        startDate: string | null
-        endDate: string | null
-      }>('GET', {
-        action: 'resolveFormGroupRangeByDate',
-        weeklyDate: historyWeekStart.value,
-      })
-
-      if (!result?.found) {
-        historyGroupStartDate.value = fallbackWeekStart
-        historyGroupEndDate.value = fallbackWeekEnd
-        return
-      }
-
-      historyGroupStartDate.value = parseDateToYmd(result.startDate || '')
-      historyGroupEndDate.value = parseDateToYmd(result.endDate || '') || fallbackWeekEnd
-    } catch (error) {
-      console.error('Failed to resolve form group range', error)
-      historyGroupStartDate.value = fallbackWeekStart
-      historyGroupEndDate.value = fallbackWeekEnd
-    }
-  }
-
   watch(
-    [historyWeekStart, classId],
+    classId,
     async () => {
       publishedForms.value = []
       selectedFormDetails.value = null
       editingFormId.value = null
       draftFormId.value = null
-      formGroupId.value = null
-      await syncGroupRangeFromWeeklyDate()
       await loadPublishedForms()
     },
     { immediate: true }
@@ -344,32 +281,6 @@ export const useCoach = () => {
       ]
     }
     questions.value.push(q)
-  }
-
-  const getOrCreateFormGroup = async () => {
-    if (formGroupId.value) return formGroupId.value
-
-    const groups = await callFormApi<any[]>('GET', { action: 'listFormGroups' })
-    const existingGroup = (groups ?? []).find((group) =>
-      parseDateToYmd(group.startDate || '') === formStartDate.value &&
-      parseDateToYmd(group.endDate || '') === formEndDate.value
-    )
-
-    if (existingGroup) {
-      formGroupId.value = Number(existingGroup.id)
-      return formGroupId.value
-    }
-
-    const response = await callFormApi<any>('POST', {}, {
-      action: 'createFormGroup',
-      startDate: formStartDate.value,
-      endDate: formEndDate.value,
-    })
-    const createdGroup = response?.data ?? response
-    if (!createdGroup?.id) throw new Error('Weekly form group could not be created')
-
-    formGroupId.value = Number(createdGroup.id)
-    return formGroupId.value
   }
 
   const syncFormQuestions = async (formId: number, existingQuestions: any[] = []) => {
@@ -412,19 +323,35 @@ export const useCoach = () => {
   let draftSavePromise: Promise<void> | null = null
   let draftSaveQueued = false
 
+  const draftSnapshot = () => JSON.stringify([formTitle.value, formStartDate.value, formEndDate.value,
+    questions.value.map(({ id, ...content }) => content)])
+  const initialDraft = useState('initialDraftSnapshot', () => '')
+  const hasUnsavedDraft = computed(() => builderSubTab.value === 'creation' && !editingFormId.value && initialDraft.value !== draftSnapshot())
+  const startNewForm = () => {
+    editingFormId.value = null
+    draftFormId.value = null
+    draftSaveStatus.value = 'idle'
+    formTitle.value = ''
+    formStartDate.value = minimumScheduleDate()
+    formEndDate.value = formStartDate.value
+    questions.value = defaultQuestions()
+    initialDraft.value = draftSnapshot()
+    builderSubTab.value = 'creation'
+  }
+
   const performDraftSave = async () => {
     if (editingFormId.value || builderSubTab.value !== 'creation') return
 
+    if (!hasUnsavedDraft.value) return
+    const savingSnapshot = draftSnapshot()
     draftSaveStatus.value = 'saving'
     try {
       const dateError = getScheduleDateError()
       if (dateError) throw new Error(dateError)
 
-      const groupId = await getOrCreateFormGroup()
       const payload = {
         startDate: formStartDate.value,
         endDate: formEndDate.value,
-        formGroup: groupId,
         published: false,
         title: formTitle.value.trim() || 'Untitled Draft',
       }
@@ -448,6 +375,7 @@ export const useCoach = () => {
       const forms = await callFormApi<any[]>('GET', { action: 'listForms' })
       const existingDraft = (forms ?? []).find((form) => Number(form.id) === draftFormId.value)
       await syncFormQuestions(draftFormId.value, existingDraft?.questions ?? [])
+      initialDraft.value = savingSnapshot
       draftSaveStatus.value = 'saved'
       await loadPublishedForms()
     } catch (error) {
@@ -484,7 +412,7 @@ export const useCoach = () => {
 
     if (editingFormId.value) {
       const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(editingFormId.value))
-      const originalStartDate = existingForm?.startDate || existingForm?.weekStart || ''
+      const originalStartDate = existingForm?.startDate || ''
       const originalEndDate = existingForm?.endDate || originalStartDate
       const hasChanges = !existingForm ||
         formTitle.value.trim() !== existingForm.title ||
@@ -509,7 +437,6 @@ export const useCoach = () => {
         await callFormApi('PUT', {}, {
           action: 'updateForm',
           id: editingFormId.value,
-          formGroup: await getOrCreateFormGroup(),
           startDate: formStartDate.value,
           endDate: formEndDate.value,
           published: true,
@@ -517,47 +444,7 @@ export const useCoach = () => {
         })
 
         const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(editingFormId.value))
-        const existingComponentIds = new Set<number>(
-          (existingForm?.questions ?? [])
-            .map((question: any) => Number(question.id))
-            .filter((questionId: number) => Number.isInteger(questionId) && questionId > 0)
-        )
-
-        for (let index = 0; index < questions.value.length; index++) {
-          const question = questions.value[index]
-          const numericQuestionId = Number(question.id)
-          const isExistingComponent = Number.isInteger(numericQuestionId) && existingComponentIds.has(numericQuestionId)
-
-          if (isExistingComponent) {
-            await callFormApi('PUT', {}, {
-              action: 'updateComponent',
-              id: numericQuestionId,
-              order: index,
-              questionType: question.type,
-              questionText: toApiQuestionText(question, formTitle.value),
-              questionOptions: buildQuestionOptions(question),
-            })
-
-            existingComponentIds.delete(numericQuestionId)
-          } else {
-            await callFormApi('POST', {}, {
-              action: 'createComponent',
-              form: editingFormId.value,
-              order: index,
-              questionType: question.type,
-              questionText: toApiQuestionText(question, formTitle.value),
-              questionOptions: buildQuestionOptions(question),
-            })
-          }
-        }
-
-        for (const removedId of existingComponentIds) {
-          await callFormApi('DELETE', {}, {
-            action: 'deleteComponent',
-            id: removedId,
-          })
-        }
-
+        await syncFormQuestions(editingFormId.value, existingForm?.questions ?? [])
         await loadPublishedForms()
         editingFormId.value = null
         builderSubTab.value = 'history'
@@ -569,13 +456,9 @@ export const useCoach = () => {
       const draftId = draftFormId.value
       if (!draftId) throw new Error('Draft could not be found after saving')
 
-      const forms = await callFormApi<any[]>('GET', { action: 'listForms' })
-      const existingDraft = (forms ?? []).find((form) => Number(form.id) === draftId)
-
       await callFormApi('PUT', {}, {
         action: 'updateForm',
         id: draftId,
-        formGroup: await getOrCreateFormGroup(),
         startDate: formStartDate.value,
         endDate: formEndDate.value,
         published: true,
@@ -583,7 +466,6 @@ export const useCoach = () => {
       })
       editingFormId.value = draftId
       draftFormId.value = null
-      await syncFormQuestions(draftId, existingDraft?.questions ?? [])
       await loadPublishedForms()
       builderSubTab.value = 'history'
       alert('Form published successfully')
@@ -597,12 +479,12 @@ export const useCoach = () => {
 
   const editPublishedForm = (form: any) => {
     formTitle.value     = form.title
-    formStartDate.value = form.startDate || form.weekStart || formStartDate.value
-    formEndDate.value   = form.endDate || form.startDate || form.weekStart || formStartDate.value
-    formGroupId.value = Number(form.formGroup) || null
+    formStartDate.value = form.startDate || formStartDate.value
+    formEndDate.value   = form.endDate || form.startDate || formStartDate.value
     questions.value     = JSON.parse(JSON.stringify(form.questions))
     editingFormId.value = form.status === 'Active' ? form.id : null
     draftFormId.value = form.status === 'Active' ? null : form.id
+    initialDraft.value = draftSnapshot()
     draftSaveStatus.value = 'idle'
     builderSubTab.value = 'creation'
     navigateTo({ path: '/coach/builder', query: { class: classId.value } })
@@ -759,9 +641,9 @@ export const useCoach = () => {
 
   return {
     // builder
-    builderSubTab, formTitle, editingFormId, draftFormId, formGroupId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
-    formStartDate, formEndDate, historyWeekStart, historyStatusSelection, historyGroupStartDate, historyGroupEndDate, historySearchQuery, toggleHistoryStatus, getLastMonday,
-    formatDate, defaultQuestions,
+    builderSubTab, formTitle, editingFormId, draftFormId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
+    formStartDate, formEndDate, historyStatusSelection, historyStartFrom, historyStartTo, historySearchQuery, toggleHistoryStatus,
+    formatDate, defaultQuestions, startNewForm, hasUnsavedDraft,
     publishedForms, filteredPublishedForms,
     selectedFormDetails, viewFormDetails,
     draggedIdx, dragStart, onDrop,

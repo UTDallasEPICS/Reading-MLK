@@ -6,9 +6,9 @@ definePageMeta({ ssr: false, layout: "coach" })
 const builderSectionRef = ref<HTMLElement | null>(null)
 
 const {
-  builderSubTab, formTitle, editingFormId, draftFormId, formGroupId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
-  formStartDate, formEndDate, historyWeekStart, historyStatusSelection, historyGroupStartDate, historyGroupEndDate, toggleHistoryStatus,
-  formatDate, defaultQuestions, historySearchQuery,
+  builderSubTab, formTitle, editingFormId, draftFormId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
+  formStartDate, formEndDate, historyStatusSelection, historyStartFrom, historyStartTo, toggleHistoryStatus,
+  formatDate, defaultQuestions, startNewForm, hasUnsavedDraft, historySearchQuery,
   filteredPublishedForms, selectedFormDetails, viewFormDetails,
   draggedIdx, dragStart, onDrop,
   addQuestion, publishForm, saveDraft, editPublishedForm, deletePublishedForm, toggleFormPublish, loadPublishedForms,
@@ -31,7 +31,12 @@ const saveDraftAndReturn = async () => {
   }
 }
 
-const saveDraftBeforeExit = () => {
+const saveDraftBeforeExit = (event: Event) => {
+  if (!hasUnsavedDraft.value) return
+  if (event.type === 'beforeunload') {
+    event.preventDefault()
+    ;(event as BeforeUnloadEvent).returnValue = ''
+  }
   if (builderSubTab.value !== 'creation') return
   if (editingFormId.value && !draftFormId.value) return
   if (draftSaveTimer) clearTimeout(draftSaveTimer)
@@ -189,14 +194,14 @@ onBeforeUnmount(() => {
 
       <div class="creation-content">
         <div class="creation-main">
-      <!-- Week & Day card -->
+      <!-- Form dates -->
       <div class="section-card">
 
-        <!-- Week row -->
-        <div class="week-row">
+        <!-- Date range -->
+        <div class="date-row">
           <div>
             <p class="field-hint">Form Availability Dates</p>
-            <h4 class="week-label">{{ formStartDate && formEndDate ? 'From ' + formatDate(formStartDate) + ' to ' + formatDate(formEndDate) : 'Select dates' }}</h4>
+            <h4 class="date-label">{{ formStartDate && formEndDate ? 'From ' + formatDate(formStartDate) + ' to ' + formatDate(formEndDate) : 'Select dates' }}</h4>
           </div>
           <div>
             <label class="field-label">Form Start Date</label>
@@ -303,6 +308,10 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <div>
+                <label v-if="q === questions.find(item => item.type === 'video')" class="field-label">
+                  <input type="checkbox" :checked="q.askBook !== false" @change="q.askBook = ($event.target as HTMLInputElement).checked" />
+                  Ask readers if they have a book before showing this video
+                </label>
                 <label class="field-label">YouTube URL</label>
                 <input v-model="q.url" type="text" placeholder="https://youtu.be/..." class="input-field" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
               </div>
@@ -332,9 +341,6 @@ onBeforeUnmount(() => {
             <button class="btn-indigo preview-cancel-btn" :disabled="isPublishingForm" @click="publishForm">
               {{ isPublishingForm ? 'Updating…' : 'Update Form' }}
             </button>
-            <button v-if="editingFormId" class="btn-danger preview-cancel-btn" @click="deletePublishedForm()">
-              Delete Form
-            </button>
             <button
               class="btn-ghost preview-cancel-btn"
               @click="editingFormId = null; formTitle = ''; questions = defaultQuestions(); builderSubTab = 'history'"
@@ -350,9 +356,6 @@ onBeforeUnmount(() => {
             >Save Draft & Exit</button>
             <button class="btn-indigo preview-cancel-btn" :disabled="isPublishingForm" @click="publishForm">
               {{ isPublishingForm ? 'Publishing…' : 'Publish Form' }}
-            </button>
-            <button v-if="draftFormId" class="btn-danger preview-cancel-btn" @click="deletePublishedForm()">
-              Delete Draft
             </button>
           </template>
 
@@ -375,6 +378,9 @@ onBeforeUnmount(() => {
               <button class="preview-item-delete" @click.stop="removeQuestion(index)">✕</button>
             </div>
           </div>
+          <button v-if="editingFormId || draftFormId" class="btn-danger preview-cancel-btn" :disabled="isPublishingForm" @click="deletePublishedForm()">
+            {{ draftFormId ? 'Delete Draft' : 'Delete Form' }}
+          </button>
         </aside>
       </div>
     </div>
@@ -388,7 +394,7 @@ onBeforeUnmount(() => {
         <h3 class="history-title">Published Curriculums History</h3>
         <button
           class="btn-indigo"
-          @click="builderSubTab = 'creation'; editingFormId = null; draftFormId = null; formGroupId = null; draftSaveStatus = 'idle'; formTitle = ''; questions = defaultQuestions()"
+          @click="startNewForm"
         >+ Create New Form</button>
       </div>
 
@@ -399,10 +405,6 @@ onBeforeUnmount(() => {
           <input id="form-search" v-model="historySearchQuery" type="search" class="input-base w-full" placeholder="Search by form name..." />
         </div>
         <div class="history-filters-grid">
-          <div>
-            <label class="field-label">Weekly Date (Find Matching Form Group)</label>
-            <input v-model="historyWeekStart" type="date" class="input-base" />
-          </div>
 
           <div>
             <label class="field-label">Status</label>
@@ -422,12 +424,12 @@ onBeforeUnmount(() => {
 
           <div>
             <label class="field-label">Form Start (From)</label>
-            <input v-model="historyGroupStartDate" type="date" class="input-base" />
+            <input v-model="historyStartFrom" type="date" class="input-base" />
           </div>
 
           <div>
             <label class="field-label">Form Start (To)</label>
-            <input v-model="historyGroupEndDate" type="date" class="input-base" />
+            <input v-model="historyStartTo" type="date" class="input-base" />
           </div>
         </div>
       </div>
@@ -439,17 +441,10 @@ onBeforeUnmount(() => {
           class="form-row"
           :class="form.status === 'Unpublished' ? 'opacity-60' : ''"
         >
-          <!-- Week/day badge -->
-          <div class="week-badge">
-            <span class="week-badge-label">Week Of</span>
-            <span v-if="form.weekStart" class="week-badge-date">{{ form.weekStart }}</span>
-            <span class="week-badge-day">{{ form.day || 'Daily' }}</span>
-          </div>
-
           <div class="flex-grow">
             <h4 class="form-row-title">{{ form.title }}</h4>
             <p class="form-row-meta">
-              Calculated Date: <span class="text-gray-600">{{ form.date }}</span>
+              Available: <span class="text-gray-600">{{ formatDate(form.startDate) }}{{ form.endDate ? " – " + formatDate(form.endDate) : "" }}</span>
               · {{ form.questions.length }} questions
             </p>
           </div>

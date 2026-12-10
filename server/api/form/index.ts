@@ -12,7 +12,6 @@ type ActionName =
   | 'listFormGroups'
   | 'getOnlyActiveFormsinGroup'
   | 'getFormGroup'
-  | 'resolveFormGroupRangeByDate'
   | 'getFormGroupSubmissions'
   | 'listForms'
   | 'createFormGroup'
@@ -164,72 +163,6 @@ const formatDisplayDate = (value: Date | null | undefined) => {
   })
 }
 
-const getWeekBoundsUtc = (date: Date) => {
-  const normalizedDate = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
-  const daysSinceMonday = (normalizedDate.getUTCDay() + 6) % 7
-
-  const monday = new Date(normalizedDate)
-  monday.setUTCDate(normalizedDate.getUTCDate() - daysSinceMonday)
-  monday.setUTCHours(0, 0, 0, 0)
-
-  const sunday = new Date(monday)
-  sunday.setUTCDate(monday.getUTCDate() + 6)
-  sunday.setUTCHours(23, 59, 59, 999)
-
-  return { monday, sunday }
-}
-
-const findOrCreateWeeklyFormGroup = async (date: Date, classId: string) => {
-  const { monday, sunday } = getWeekBoundsUtc(date)
-
-  const existingGroup = await prisma.formGroup.findFirst({
-    where: {
-      class: classId,
-      OR: [
-        {
-          startDate: monday,
-        },
-        {
-          startDate: { lte: date },
-          OR: [{ endDate: null }, { endDate: { gte: date } }],
-        },
-      ],
-    },
-    orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
-    select: { id: true },
-  })
-
-  if (existingGroup) {
-    return existingGroup.id
-  }
-
-  const createdGroup = await prisma.formGroup.create({
-    data: {
-      startDate: monday,
-      endDate: sunday,
-      class: classId,
-    },
-    select: { id: true },
-  })
-
-  return createdGroup.id
-}
-
-const findMatchingFormGroupByDate = async (date: Date, classId?: string) => {
-  return await prisma.formGroup.findFirst({
-    where: {
-      ...(classId ? { class: classId } : {}),
-      startDate: { lte: date },
-      OR: [
-        { endDate: null },
-        { endDate: { gte: date } },
-      ],
-    },
-    orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
-    select: { id: true, startDate: true, endDate: true },
-  })
-}
-
 const getAction = (event: H3Event, body: Record<string, unknown> | null) => {
   const query = getQuery(event)
   return (query.action ?? body?.action) as ActionName | undefined
@@ -276,7 +209,6 @@ const mapForm = (
   groupEndDate?: Date | null
 ) => {
   const startDate = form.startDate ? new Date(form.startDate) : null
-  const weekStart = groupStartDate ? new Date(groupStartDate) : null
 
   return {
     id: form.id,
@@ -289,7 +221,6 @@ const mapForm = (
     formGroupEndDate: formatIsoDate(groupEndDate),
     status: form.published ? 'Active' : 'Unpublished',
     day: formatDayName(startDate),
-    weekStart: weekStart ? weekStart.toISOString().slice(0, 10) : '',
     date: formatDisplayDate(startDate),
     title: form.title ?? `Form ${form.id}`,
     questions: (form.Components ?? [])
@@ -379,31 +310,11 @@ export default defineEventHandler(async (event) => {
 
     if (selectedAction === 'listForms') {
       const formGroupId = query.formGroup !== undefined ? toInt(query.formGroup, 'formGroup', false) : null
-      const weeklyDate =
-        !!query.weeklyDate
-          ? (toDate(query.weeklyDate, 'weeklyDate') as Date)
-          : null
-
       const where: Prisma.FormWhereInput = classId
         ? { FormGroup: { class: classId } }
         : {}
 
       if (formGroupId !== null) { where.formGroup = formGroupId }
-
-      if (weeklyDate) {
-        const matchingGroup = await findMatchingFormGroupByDate(weeklyDate, classId ?? undefined)
-
-        if (!matchingGroup) {
-          return []
-        }
-
-        where.formGroup = matchingGroup.id
-        where.startDate = matchingGroup.endDate
-          ? { gte: matchingGroup.startDate, lte: matchingGroup.endDate }
-          : { gte: matchingGroup.startDate }
-      }
-
-      if (query.published) { where.published = toBoolean(query.published) }
 
       const forms = await prisma.form.findMany({
         where,
@@ -412,27 +323,6 @@ export default defineEventHandler(async (event) => {
       })
 
       return forms.map((form) => mapForm(form, form.FormGroup.startDate, form.FormGroup.endDate))
-    }
-
-    if (selectedAction === 'resolveFormGroupRangeByDate') {
-      const weeklyDate = toDate(getQuery(event).weeklyDate, 'weeklyDate') as Date
-      const matchingGroup = await findMatchingFormGroupByDate(weeklyDate, classId ?? undefined)
-
-      if (!matchingGroup) {
-        return {
-          found: false,
-          formGroupId: null,
-          startDate: null,
-          endDate: null,
-        }
-      }
-
-      return {
-        found: true,
-        formGroupId: matchingGroup.id,
-        startDate: formatIsoDate(matchingGroup.startDate),
-        endDate: formatIsoDate(matchingGroup.endDate),
-      }
     }
 
     if (selectedAction === 'getFormGroupSubmissions') {
@@ -497,9 +387,9 @@ export default defineEventHandler(async (event) => {
     if (action === 'createFormGroup') {
       const startDate = toDate(body?.startDate, 'startDate')
       const endDate = endOfLocalDay(hasOwnField(body, 'endDate') ? toDate(body?.endDate, 'endDate', false) : null)
-      assertNotPast(startDate as Date, 'Weekly start date')
-      assertDateRange(startDate as Date, endDate, 'Weekly end date')
-      if (endDate) assertNotPast(endDate, 'Weekly end date')
+      assertNotPast(startDate as Date, 'Start date')
+      assertDateRange(startDate as Date, endDate, 'End date')
+      if (endDate) assertNotPast(endDate, 'End date')
       const created = await prisma.formGroup.create({
         data: {
           startDate: startDate as Date,
@@ -536,32 +426,22 @@ export default defineEventHandler(async (event) => {
         ? toInt(body?.formGroup, 'formGroup', false)
         : null
 
-      let resolvedFormGroupId: number
-
+      let order = explicitOrder ?? 0
       if (requestedGroupId !== null) {
-        const requestedGroup = await prisma.formGroup.findFirst({
-          where: { id: requestedGroupId, class: classId as string },
-          select: { id: true },
-        })
-
-        resolvedFormGroupId = requestedGroup
-          ? requestedGroup.id
-          : await findOrCreateWeeklyFormGroup(startDate, classId as string)
-      } else {
-        resolvedFormGroupId = await findOrCreateWeeklyFormGroup(startDate, classId as string)
+        await requireFormGroupInClass(requestedGroupId, classId as string)
+        if (explicitOrder === null) {
+          const last = await prisma.form.aggregate({ where: { formGroup: requestedGroupId }, _max: { order: true } })
+          order = (last._max.order ?? -1) + 1
+        }
       }
-
-      const existingMax = await prisma.form.aggregate({
-        where: { formGroup: resolvedFormGroupId },
-        _max: { order: true },
-      })
-
       const createData: Record<string, unknown> = {
-          formGroup: resolvedFormGroupId,
+          FormGroup: requestedGroupId === null
+            ? { create: { class: classId as string, startDate, endDate } }
+            : { connect: { id: requestedGroupId } },
           startDate,
           endDate,
           published,
-          order: explicitOrder ?? ((existingMax._max.order ?? -1) + 1),
+          order,
       }
 
       if (title) {
@@ -569,7 +449,7 @@ export default defineEventHandler(async (event) => {
       }
 
       const created = await prisma.form.create({
-        data: createData as Prisma.FormUncheckedCreateInput,
+        data: createData as Prisma.FormCreateInput,
         include: formInclude,
       })
 
@@ -650,18 +530,18 @@ export default defineEventHandler(async (event) => {
       if (!currentGroup) throw createError({ statusCode: 404, statusMessage: 'Form group not found' })
       const nextStartDate = data.startDate ?? currentGroup.startDate
       const nextEndDate = data.endDate === undefined ? currentGroup.endDate : data.endDate
-      assertDateRange(nextStartDate, nextEndDate, 'Weekly end date')
+      assertDateRange(nextStartDate, nextEndDate, 'End date')
       if (formatLocalYmd(nextStartDate) !== formatLocalYmd(currentGroup.startDate)) {
-        assertNotPast(nextStartDate, 'Weekly start date')
+        assertNotPast(nextStartDate, 'Start date')
       }
       if (nextEndDate && (!currentGroup.endDate || formatLocalYmd(nextEndDate) !== formatLocalYmd(currentGroup.endDate))) {
-        assertNotPast(nextEndDate, 'Weekly end date')
+        assertNotPast(nextEndDate, 'End date')
       }
       if (currentGroup.Forms.some((form) =>
         formatLocalYmd(form.startDate) < formatLocalYmd(nextStartDate) ||
         (nextEndDate && formatLocalYmd(form.startDate) > formatLocalYmd(nextEndDate))
       )) {
-        throw createError({ statusCode: 400, statusMessage: 'The date range must include every form in this week' })
+        throw createError({ statusCode: 400, statusMessage: 'The date range must include every form in this group' })
       }
 
       const updated = await prisma.formGroup.update({
@@ -709,9 +589,6 @@ export default defineEventHandler(async (event) => {
         })
         if (!existing || formatLocalYmd(data.startDate) !== formatLocalYmd(existing.startDate)) {
           assertNotPast(data.startDate, 'Form start date')
-        }
-        if (!hasOwnField(body, 'formGroup')) {
-          data.formGroup = await findOrCreateWeeklyFormGroup(data.startDate, classId as string)
         }
       }
 

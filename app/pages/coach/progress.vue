@@ -7,9 +7,7 @@ type ProgressRecord = {
   id: number
   studentId: number
   studentName: string
-  formGroupId: number
-  formGroupLabel: string
-  formGroupStartDate: string
+  formStart: string
   formId: number
   formTitle: string
   dateCompleted: string
@@ -33,7 +31,7 @@ type MissingStudentRecord = {
   lastSubmittedYmd: string
 }
 
-type RecordSortKey = 'studentName' | 'formGroupLabel' | 'formTitle' | 'dateCompleted'
+type RecordSortKey = 'studentName' | 'formStart' | 'formTitle' | 'dateCompleted'
 type GroupSortKey = 'studentName' | 'formsCompleted' | 'lastSubmitted'
 type MissingSortKey = 'studentName' | 'missingFormsCount' | 'lastSubmitted'
 
@@ -91,12 +89,12 @@ const visibleMissingRecords = ref<MissingStudentRecord[]>([])
 const totalCount = ref(0)
 const totalPages = ref(1)
 
-const allWeekRecords = ref<ProgressRecord[]>([])
+const dateRecords = ref<ProgressRecord[]>([])
 
 const availableForms = computed(() => {
   const uniqueForms = new Map<number, { id: number; title: string }>()
 
-  for (const record of allWeekRecords.value) {
+  for (const record of dateRecords.value) {
     if (!uniqueForms.has(record.formId)) {
       uniqueForms.set(record.formId, {
         id: record.formId,
@@ -191,9 +189,9 @@ const activeSortDirection = computed(() => {
 })
 
 // API Data Fetching
-async function loadWeekForms() {
+async function loadDateForms() {
   if (!classId.value || !selectedDate.value) {
-    allWeekRecords.value = []
+    dateRecords.value = []
     return
   }
 
@@ -209,9 +207,9 @@ async function loadWeekForms() {
   })
 
   if (response.mode === 'records') {
-    allWeekRecords.value = response.rows
+    dateRecords.value = response.rows
   } else {
-    allWeekRecords.value = []
+    dateRecords.value = []
   }
 }
 
@@ -357,10 +355,10 @@ async function exportCurrentTable() {
     }
 
     const rows: Array<Array<string | number>> = [
-      ['Student Name', 'Form Group / Week', 'Specific Form', 'Date Completed'],
+      ['Student Name', 'Form Start', 'Specific Form', 'Date Completed'],
       ...response.rows.map((record) => [
         record.studentName,
-        record.formGroupLabel,
+        record.formStart,
         record.formTitle,
         record.dateCompleted,
       ]),
@@ -375,15 +373,15 @@ async function exportCurrentTable() {
 watch(selectedDate, async () => {
   selectedFormIds.value = []
   currentPage.value = 1
-  await loadWeekForms()
+  await loadDateForms()
   await loadClassProgress()
 })
 
 watch(classId, async () => {
   selectedFormIds.value = []
   currentPage.value = 1
-  allWeekRecords.value = []
-  await loadWeekForms()
+  dateRecords.value = []
+  await loadDateForms()
   await loadClassProgress()
 })
 
@@ -397,7 +395,7 @@ watch(
   async () => {
     currentPage.value = 1
     if (selectedDate.value) {
-      await loadWeekForms()
+      await loadDateForms()
     }
     await loadClassProgress()
   },
@@ -500,7 +498,7 @@ onMounted(async () => {
         </div>
 
         <div v-if="availableForms.length === 0" style="color: #6b7280;">
-          No forms found for that week.
+          No forms found for that date.
         </div>
 
         <div
@@ -554,8 +552,8 @@ onMounted(async () => {
             <th @click="toggleRecordSort('studentName')" class="cursor-pointer select-none">
               Student Name {{ getSortIndicator('studentName', recordSortKey, recordSortDirection) }}
             </th>
-            <th @click="toggleRecordSort('formGroupLabel')" class="cursor-pointer select-none">
-              Form Group / Week {{ getSortIndicator('formGroupLabel', recordSortKey, recordSortDirection) }}
+            <th @click="toggleRecordSort('formStart')" class="cursor-pointer select-none">
+              Form Start {{ getSortIndicator('formStart', recordSortKey, recordSortDirection) }}
             </th>
             <th @click="toggleRecordSort('formTitle')" class="cursor-pointer select-none">
               Specific Form {{ getSortIndicator('formTitle', recordSortKey, recordSortDirection) }}
@@ -587,7 +585,7 @@ onMounted(async () => {
                 <span>{{ record.studentName }}</span>
               </div>
             </td>
-            <td>{{ record.formGroupLabel }}</td>
+            <td>{{ record.formStart }}</td>
             <td>{{ record.formTitle }}</td>
             <td class="last-active">{{ record.dateCompleted }}</td>
           </tr>

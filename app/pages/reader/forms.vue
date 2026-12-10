@@ -122,7 +122,7 @@
     return rawUrl ? embedURL(rawUrl) : null
   })
 
-  const shouldAskBook = computed(() => Boolean(firstVideoUrl.value))
+  const shouldAskBook = computed(() => Boolean(firstVideoUrl.value) && firstVideoComponent.value?.questionOptions?.askBook !== false)
 
   const firstVideoContext = computed(() => {
     const vc = firstVideoComponent.value
@@ -144,7 +144,7 @@
     let filteredComponents = [...components]
 
     // Always remove the first video component so it doesn't appear in the form flow itself, only pre-form stage
-    if (firstVideoIndex !== -1) {
+    if (firstVideoIndex !== -1 && (shouldAskBook.value || !firstVideoUrl.value)) {
       filteredComponents.splice(firstVideoIndex, 1)
     }
 

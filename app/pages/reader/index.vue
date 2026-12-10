@@ -10,6 +10,7 @@
   const { FormGroup, totalFormsInGroup: totalForms, loadActiveFormGroup } = useCurrentFormGroup()
   const { completedFormIds, loadProgress } = useCurrentStudentProgress()
   const checkingStudent = ref(true)
+  const completedAvailableForms = computed(() => FormGroup.value.forms.filter(form => completedFormIds.value.includes(form.id)).length)
   const featuredForm = computed(
     () =>
       FormGroup.value.forms.find((form) => !completedFormIds.value.includes(form.id)) ??
@@ -97,7 +98,7 @@
   const completionMessage = computed(() => {
     return (
       ['', 'Nice!', 'Good Job!', 'Great Job!', 'Wow!', 'Awesome!', 'Amazing!'][
-        completedFormIds.value.length
+        completedAvailableForms.value
       ] ?? 'Spectacular!'
     )
   })
@@ -229,7 +230,7 @@
                 {{ featuredForm ? `Start ${featuredForm.title}` : 'Choose a Form' }}
               </h3>
               <p class="mt-1 text-base font-medium opacity-80">
-                {{ completedFormIds.length }} out of {{ totalForms }} completed this week.
+                {{ completedAvailableForms }} of {{ totalForms }} available forms completed.
                 {{ completionMessage }}
               </p>
             </div>
