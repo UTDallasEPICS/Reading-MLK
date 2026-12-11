@@ -20,44 +20,24 @@ const formatDisplayDateUtc = (date: Date) => {
   }).format(date)
 }
 
-// Safely parses YYYY-MM-DD from user input
-const parseLocalDate = (dateString: string) => {
-  const parts = dateString.split('-')
-  if (parts.length !== 3) {
-    throw createError({ statusCode: 400, statusMessage: 'Invalid date format' })
+function getAvailabilityFilter(date: string) {
+  if (!date) return {}
+  const start = new Date(date + 'T00:00:00.000Z')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(start.getTime()) || formatYmdUtc(start) !== date) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid calendar date' })
   }
-  return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
-}
-
-// Calculates start and end Date objects for a given week. 
-// Resolves dates from Monday to Sunday.
-const getWeekBoundsDates = (dateString: string) => {
-  const date = parseLocalDate(dateString)
-  const day = date.getDay()
-  const diffToMonday = day === 0 ? -6 : 1 - day
-
-  const monday = new Date(date)
-  monday.setDate(date.getDate() + diffToMonday)
-
-  const sunday = new Date(monday)
-  sunday.setDate(monday.getDate() + 6)
-
-  const mondayYmd = formatYmdUtc(monday)
-  const sundayYmd = formatYmdUtc(sunday)
-
-  return {
-    mondayDate: new Date(`${mondayYmd}T00:00:00.000Z`),
-    sundayDate: new Date(`${sundayYmd}T23:59:59.999Z`)
-  }
+  const end = new Date(start)
+  end.setUTCHours(23, 59, 59, 999)
+  return { startDate: { lte: end }, OR: [{ endDate: null }, { endDate: { gte: start } }] }
 }
 
 // HELPER: Fetches a standard list of individual completed records.
 // Queries db directly without pulling extra arrays into memory.
 async function getCompletedRecords(queryState: any) {
-  const { classId, search, selectedDate, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
+  const { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
 
   const where: any = {
-    Form: { FormGroup: { class: classId } },
+    Form: { FormGroup: { class: classId }, ...availability },
     Student: { Classes: { some: { id: classId } } },
   }
 
@@ -71,20 +51,6 @@ async function getCompletedRecords(queryState: any) {
     where.form = { in: selectedFormIds }
   }
 
-  // Filter timeframe (week)
-  if (selectedDate) {
-    const { mondayDate, sundayDate } = getWeekBoundsDates(selectedDate)
-    where.Form = {
-      ...where.Form,
-      FormGroup: {
-        ...where.Form?.FormGroup,
-        startDate: {
-          gte: mondayDate,
-          lte: sundayDate,
-        }
-      }
-    }
-  }
 
   // Standard or relation-based sorting
   let orderBy: any = { submissionDate: 'desc' }
@@ -92,7 +58,7 @@ async function getCompletedRecords(queryState: any) {
     if (sortKey === 'studentName') orderBy = { Student: { name: sortDirection } }
     else if (sortKey === 'formTitle') orderBy = { Form: { title: sortDirection } }
     else if (sortKey === 'dateCompleted') orderBy = { submissionDate: sortDirection }
-    else if (sortKey === 'formGroupLabel') orderBy = { Form: { FormGroup: { startDate: sortDirection } } }
+    else if (sortKey === 'formStart') orderBy = { Form: { startDate: sortDirection } }
   }
 
   const [totalCount, submissions] = await Promise.all([
@@ -104,22 +70,19 @@ async function getCompletedRecords(queryState: any) {
       take: pageSize,
       include: {
         Student: { select: { id: true, name: true } },
-        Form: { select: { id: true, title: true, FormGroup: { select: { id: true, startDate: true } } } },
+        Form: { select: { id: true, title: true, startDate: true } },
       },
     }),
   ])
 
   // Transform and flatten for frontend table formats
   const rows = submissions.map((submission) => {
-    const groupStart = submission.Form.FormGroup.startDate
     const completedAt = submission.submissionDate
     return {
       id: submission.id,
       studentId: submission.Student.id,
       studentName: submission.Student.name,
-      formGroupId: submission.Form.FormGroup.id,
-      formGroupLabel: `Week of ${formatDisplayDateUtc(groupStart)}`,
-      formGroupStartDate: formatYmdUtc(groupStart),
+      formStart: formatDisplayDateUtc(submission.Form.startDate),
       formId: submission.Form.id,
       formTitle: submission.Form.title || `Form ${submission.Form.id}`,
       dateCompleted: formatDisplayDateUtc(completedAt),
@@ -133,19 +96,10 @@ async function getCompletedRecords(queryState: any) {
 // HELPER: Fetches aggregated count of completions per student.
 // Uses native Prisma groupBy over pulling all submissions to minimize overhead.
 async function getGroupedRecords(queryState: any) {
-  const { classId, search, selectedDate, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
+  const { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
 
-  const submissionWhere: any = { Form: { FormGroup: { class: classId } } }
+  const submissionWhere: any = { Form: { FormGroup: { class: classId }, ...availability } }
 
-  if (selectedDate) {
-    const { mondayDate, sundayDate } = getWeekBoundsDates(selectedDate)
-    submissionWhere.Form = {
-      FormGroup: {
-        class: classId,
-        startDate: { gte: mondayDate, lte: sundayDate },
-      },
-    }
-  }
 
   if (selectedFormIds.length > 0) {
     submissionWhere.form = { in: selectedFormIds }
@@ -204,20 +158,16 @@ async function getGroupedRecords(queryState: any) {
 
 // HELPER: Evaluates expected forms against submitted forms to find what is missing.
 async function getMissingRecords(queryState: any) {
-  const { classId, search, selectedDate, sortKey, sortDirection, page, pageSize } = queryState
+  const { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize } = queryState
 
-  if (!selectedDate) {
-    return { mode: 'missing', rows: [], totalCount: 0 }
-  }
-
-  // Calculate only forms that are expected in this specific week
-  const { mondayDate, sundayDate } = getWeekBoundsDates(selectedDate)
   const expectedForms = await prisma.form.findMany({
     where: {
+      published: true,
       FormGroup: {
         class: classId,
-        startDate: { gte: mondayDate, lte: sundayDate },
       },
+      ...availability,
+      ...(selectedFormIds.length > 0 ? { id: { in: selectedFormIds } } : {}),
     },
     select: { id: true, title: true }
   })
@@ -295,8 +245,28 @@ export default defineEventHandler(async (event) => {
   }
 
   const { classId } = await requireClassAccess(event, classToken)
+  const selectedDate = typeof query.date === 'string' ? query.date.trim() : ''
+  const availability = getAvailabilityFilter(selectedDate)
+  if (query.mode === 'forms') {
+    const forms = await prisma.form.findMany({
+      where: {
+        published: true,
+        FormGroup: { class: classId },
+        ...availability,
+      },
+      select: { id: true, title: true },
+      orderBy: [{ title: 'asc' }, { id: 'asc' }],
+    })
+
+    return {
+      forms: forms.map((form) => ({
+        id: form.id,
+        title: form.title || `Form ${form.id}`,
+      })),
+    }
+  }
+
   const mode = query.mode === 'missing' ? 'missing' : 'completed'
-  const selectedDate = typeof query.date === 'string' && query.date.trim() ? query.date.trim() : ''
   const search = typeof query.search === 'string' ? query.search.trim().toLowerCase() : ''
   const groupByStudent = query.groupByStudent === 'true'
   const sortKey = typeof query.sortKey === 'string' && query.sortKey.trim() ? query.sortKey.trim() : null
@@ -309,7 +279,7 @@ export default defineEventHandler(async (event) => {
     selectedFormIds = query.formIds.split(',').map((value) => Number(value.trim())).filter((value) => Number.isInteger(value))
   }
 
-  const queryState = { classId, search, selectedDate, selectedFormIds, sortKey, sortDirection, page, pageSize }
+  const queryState = { classId, search, availability, selectedFormIds, sortKey, sortDirection, page, pageSize }
 
   // Process Requests to Appropriate Flow
   let result

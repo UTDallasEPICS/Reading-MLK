@@ -7,9 +7,7 @@ type ProgressRecord = {
   id: number
   studentId: number
   studentName: string
-  formGroupId: number
-  formGroupLabel: string
-  formGroupStartDate: string
+  formStart: string
   formId: number
   formTitle: string
   dateCompleted: string
@@ -33,7 +31,12 @@ type MissingStudentRecord = {
   lastSubmittedYmd: string
 }
 
-type RecordSortKey = 'studentName' | 'formGroupLabel' | 'formTitle' | 'dateCompleted'
+type FormOption = {
+  id: number
+  title: string
+}
+
+type RecordSortKey = 'studentName' | 'formStart' | 'formTitle' | 'dateCompleted'
 type GroupSortKey = 'studentName' | 'formsCompleted' | 'lastSubmitted'
 type MissingSortKey = 'studentName' | 'missingFormsCount' | 'lastSubmitted'
 
@@ -67,6 +70,7 @@ type ApiResponse =
 const searchStudent = ref('')
 const selectedDate = ref('')
 const selectedFormIds = ref<number[]>([])
+const formOptionSelection = ref('')
 const viewMode = ref<'completed' | 'missing'>('completed')
 const groupByStudent = ref(false)
 
@@ -91,33 +95,27 @@ const visibleMissingRecords = ref<MissingStudentRecord[]>([])
 const totalCount = ref(0)
 const totalPages = ref(1)
 
-const allWeekRecords = ref<ProgressRecord[]>([])
-
-const availableForms = computed(() => {
-  const uniqueForms = new Map<number, { id: number; title: string }>()
-
-  for (const record of allWeekRecords.value) {
-    if (!uniqueForms.has(record.formId)) {
-      uniqueForms.set(record.formId, {
-        id: record.formId,
-        title: record.formTitle,
-      })
-    }
-  }
-
-  return Array.from(uniqueForms.values()).sort((a, b) =>
-    a.title.localeCompare(b.title)
-  )
-})
+const formOptions = ref<FormOption[]>([])
+const availableForms = computed(() =>
+  formOptions.value.filter((form) => !selectedFormIds.value.includes(form.id))
+)
+const selectedForms = computed(() =>
+  selectedFormIds.value
+    .map((formId) => formOptions.value.find((form) => form.id === formId))
+    .filter((form): form is FormOption => form !== undefined)
+)
 
 // User Interaction Handlers
-function toggleFormSelection(formId: number) {
-  if (selectedFormIds.value.includes(formId)) {
-    selectedFormIds.value = selectedFormIds.value.filter((id) => id !== formId)
-    return
+function addFormFilter() {
+  const formId = Number(formOptionSelection.value)
+  if (Number.isInteger(formId) && formId > 0 && !selectedFormIds.value.includes(formId)) {
+    selectedFormIds.value = [...selectedFormIds.value, formId]
   }
+  formOptionSelection.value = ''
+}
 
-  selectedFormIds.value = [...selectedFormIds.value, formId]
+function removeFormFilter(formId: number) {
+  selectedFormIds.value = selectedFormIds.value.filter((id) => id !== formId)
 }
 
 function toggleRecordSort(key: RecordSortKey) {
@@ -191,28 +189,22 @@ const activeSortDirection = computed(() => {
 })
 
 // API Data Fetching
-async function loadWeekForms() {
-  if (!classId.value || !selectedDate.value) {
-    allWeekRecords.value = []
+async function loadFormOptions() {
+  if (!classId.value) {
+    formOptions.value = []
     return
   }
 
-  const response = await $fetch<ApiResponse>('/api/coach/class-progress', {
+  const response = await $fetch<{ forms: FormOption[] }>('/api/coach/class-progress', {
     method: 'GET',
     query: {
-      date: selectedDate.value,
+      date: selectedDate.value || undefined,
       classId: classId.value,
-      mode: 'completed',
-      page: 1,
-      pageSize: 1000,
+      mode: 'forms',
     },
   })
 
-  if (response.mode === 'records') {
-    allWeekRecords.value = response.rows
-  } else {
-    allWeekRecords.value = []
-  }
+  formOptions.value = response.forms
 }
 
 async function loadClassProgress() {
@@ -357,10 +349,10 @@ async function exportCurrentTable() {
     }
 
     const rows: Array<Array<string | number>> = [
-      ['Student Name', 'Form Group / Week', 'Specific Form', 'Date Completed'],
+      ['Student Name', 'Form Start', 'Specific Form', 'Date Completed'],
       ...response.rows.map((record) => [
         record.studentName,
-        record.formGroupLabel,
+        record.formStart,
         record.formTitle,
         record.dateCompleted,
       ]),
@@ -373,17 +365,22 @@ async function exportCurrentTable() {
 }
 
 watch(selectedDate, async () => {
-  selectedFormIds.value = []
   currentPage.value = 1
-  await loadWeekForms()
+  await loadFormOptions()
+  if (!selectedDate.value) {
+    selectedFormIds.value = []
+  } else {
+    const activeFormIds = new Set(formOptions.value.map((form) => form.id))
+    selectedFormIds.value = selectedFormIds.value.filter((id) => activeFormIds.has(id))
+  }
   await loadClassProgress()
 })
 
 watch(classId, async () => {
   selectedFormIds.value = []
   currentPage.value = 1
-  allWeekRecords.value = []
-  await loadWeekForms()
+  formOptions.value = []
+  await loadFormOptions()
   await loadClassProgress()
 })
 
@@ -396,9 +393,6 @@ watch(
   [searchStudent, selectedFormIds, groupByStudent, viewMode],
   async () => {
     currentPage.value = 1
-    if (selectedDate.value) {
-      await loadWeekForms()
-    }
     await loadClassProgress()
   },
   { deep: true }
@@ -430,6 +424,7 @@ watch(totalPages, (newTotal) => {
 })
 
 onMounted(async () => {
+  await loadFormOptions()
   await loadClassProgress()
 })
 </script>
@@ -450,11 +445,7 @@ onMounted(async () => {
           />
         </div>
 
-        <input
-          v-model="selectedDate"
-          type="date"
-          class="sort-select"
-        />
+        <input v-model="selectedDate" type="date" aria-label="Filter by date" class="sort-select" />
 
         <button
           type="button"
@@ -489,34 +480,56 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div
-      v-if="selectedDate"
-      class="table-card"
-      style="margin-bottom: 1rem;"
-    >
+    <div class="table-card" style="margin-bottom: 1rem;">
       <div style="padding: 1rem;">
         <div style="font-weight: 700; margin-bottom: 0.75rem;">
           Filter by Form
         </div>
 
-        <div v-if="availableForms.length === 0" style="color: #6b7280;">
-          No forms found for that week.
+        <div v-if="formOptions.length === 0" style="color: #6b7280;">
+          {{ selectedDate ? 'No forms found for that date.' : 'No forms found for this class.' }}
         </div>
 
-        <div
-          v-else
-          style="display: flex; flex-wrap: wrap; gap: 0.5rem;"
-        >
-          <button
-            v-for="form in availableForms"
-            :key="form.id"
-            @click="toggleFormSelection(form.id)"
-            type="button"
-            :class="selectedFormIds.includes(form.id) ? 'view-btn active form-btn' : 'view-btn inactive form-btn'"
+        <template v-else>
+          <select
+            v-model="formOptionSelection"
+            aria-label="Add form filter"
+            class="form-filter-select"
+            :disabled="availableForms.length === 0"
+            @change="addFormFilter"
           >
-            {{ form.title }}
-          </button>
-        </div>
+            <option value="" disabled>Select a form to filter</option>
+            <option
+              v-for="form in availableForms"
+              :key="form.id"
+              :value="form.id"
+            >
+              {{ form.title }}
+            </option>
+          </select>
+
+          <div v-if="availableForms.length === 0" class="form-filter-empty">
+            All forms are selected.
+          </div>
+
+          <div v-if="selectedForms.length > 0" class="selected-form-filters">
+            <span
+              v-for="form in selectedForms"
+              :key="form.id"
+              class="form-filter-pill"
+            >
+              {{ form.title }}
+              <button
+                type="button"
+                :aria-label="`Remove ${form.title} filter`"
+                class="form-filter-remove"
+                @click="removeFormFilter(form.id)"
+              >
+                ×
+              </button>
+            </span>
+          </div>
+        </template>
       </div>
     </div>
 
@@ -543,7 +556,7 @@ onMounted(async () => {
       style="margin-bottom: 1rem;"
     >
       <div style="padding: 1rem; color: #6b7280; font-weight: 500;">
-        Select a date to view missing students.
+        Showing missing forms across all dates.
       </div>
     </div>
 
@@ -554,13 +567,11 @@ onMounted(async () => {
             <th @click="toggleRecordSort('studentName')" class="cursor-pointer select-none">
               Student Name {{ getSortIndicator('studentName', recordSortKey, recordSortDirection) }}
             </th>
-            <th @click="toggleRecordSort('formGroupLabel')" class="cursor-pointer select-none">
-              Form Group / Week {{ getSortIndicator('formGroupLabel', recordSortKey, recordSortDirection) }}
-            </th>
-            <th @click="toggleRecordSort('formTitle')" class="cursor-pointer select-none">
+            <th @click="toggleRecordSort('formStart')" class="cursor-pointer select-none">Form Start {{ getSortIndicator('formStart', recordSortKey, recordSortDirection) }}</th>
+            <th @click="toggleRecordSort('formTitle')" class="cursor-pointer select-none centered-column">
               Specific Form {{ getSortIndicator('formTitle', recordSortKey, recordSortDirection) }}
             </th>
-            <th @click="toggleRecordSort('dateCompleted')" class="cursor-pointer select-none">
+            <th @click="toggleRecordSort('dateCompleted')" class="cursor-pointer select-none left-aligned-column">
               Date Completed {{ getSortIndicator('dateCompleted', recordSortKey, recordSortDirection) }}
             </th>
           </tr>
@@ -587,9 +598,9 @@ onMounted(async () => {
                 <span>{{ record.studentName }}</span>
               </div>
             </td>
-            <td>{{ record.formGroupLabel }}</td>
-            <td>{{ record.formTitle }}</td>
-            <td class="last-active">{{ record.dateCompleted }}</td>
+            <td>{{ record.formStart }}</td>
+            <td class="specific-form-column">{{ record.formTitle }}</td>
+            <td class="last-active date-completed-column">{{ record.dateCompleted }}</td>
           </tr>
         </tbody>
       </table>
@@ -742,10 +753,6 @@ onMounted(async () => {
   cursor: pointer;
 }
 
-.view-btn.form-btn {
-  padding: 0.5rem 0.75rem;
-}
-
 .view-btn.active {
   border: 1px solid #4f46e5;
   background: #eef2ff;
@@ -753,13 +760,71 @@ onMounted(async () => {
   font-weight: 700;
 }
 
-.view-btn.form-btn.active {
-  font-weight: 600;
-}
-
 .view-btn.inactive {
   border: 1px solid #d1d5db;
   background: white;
   color: #374151;
+}
+
+.form-filter-select {
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.65rem;
+  background: white;
+  color: #374151;
+  cursor: pointer;
+}
+
+.form-filter-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.form-filter-empty {
+  margin-top: 0.5rem;
+  color: #6b7280;
+  font-size: 0.875rem;
+}
+
+.selected-form-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.form-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.4rem 0.3rem 0.75rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 9999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.form-filter-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.form-filter-remove:hover {
+  background: rgb(79 70 229 / 12%);
 }
 </style>

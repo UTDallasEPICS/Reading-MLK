@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { appDialog } from '~/utils/app-dialog'
+
 import { authClient } from '~/utils/auth-client'
 
 const isLoggingOut = ref(false)
 
 async function logout() {
-  const confirmed = confirm('Are you sure you want to log out?')
+  const confirmed = await appDialog('Are you sure you want to log out?', true)
   if (!confirmed || isLoggingOut.value) return
 
   isLoggingOut.value = true

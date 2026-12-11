@@ -1,2 +1,32 @@
 @import 'tailwindcss';
 @import '@nuxt/ui';
+
+/* Inset the arrow consistently on native single-select controls. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-inline-end: 2.5rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%2364758b' stroke-width='1.5'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 0.9rem center !important;
+  background-size: 0.75rem auto !important;
+}
+
+/* Keep the native picker button legible on the site's light date fields. */
+input[type="date"] {
+  color-scheme: light;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 1;
+  filter: none;
+  cursor: pointer;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: center / 1.1rem no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M7 3v4m10-4v4M3 11h18'/%3E%3C/svg%3E");
+}
+
+.app-dialog { margin: auto; width: min(26rem, 92vw); padding: 1.5rem; border-radius: 1rem; background: white; color: #172033; box-shadow: 0 12px 48px #17203333; }
+.app-dialog::backdrop { background: #17203388; }
+.app-dialog form { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.25rem; }
+.app-dialog button { padding: .45rem .9rem; border: 1px solid #cbd5e1; border-radius: .5rem; }
+.app-dialog button:last-child { background: #4338ca; color: white; }

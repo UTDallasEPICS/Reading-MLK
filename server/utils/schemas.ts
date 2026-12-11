@@ -11,12 +11,16 @@ export const userCreateSchema = z.object({
   }),
 })
 
+export const zipSchema = z.string().regex(/^[0-9]{5}$/, 'Enter a five-digit ZIP code')
+
 export const classCreateSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  type: z.enum(['Teacher', 'Study Group', 'Community Group', 'Other']),
+  type: z.enum(['Teacher', 'Study Group', 'Other']),
   school: z.string().trim().max(160).optional(),
   district: z.string().trim().max(160).optional(),
-  zipcode: z.string().trim().max(10).optional(),
+  zipcode: z.union([z.literal(''), zipSchema]).optional(),
+}).refine(data => data.type !== 'Teacher' || (data.school && data.district && data.zipcode), {
+  message: 'Teacher classrooms require a school, district, and five-digit ZIP code',
 })
 
 export const coachCreateSchema = z.object({
@@ -29,7 +33,7 @@ export const studentCreateSchema = z.object({
 })
 
 export const studentUpdateSchema = z.object({
-  name: z.string('Invalid Name').min(1).max(35).optional(),
+  name: z.string('Invalid Name').trim().min(1).max(35).optional(),
   settings: z
     .object(
       {
@@ -55,7 +59,7 @@ export const announcementCreateSchema = z.object({
   content: z.object({
     icon: z.string().max(8),
     title: z.string().min(1).max(250),
-    body: z.string().min(1).max(5000),
+    body: z.string().max(5000).default(''),
   }),
 })
 

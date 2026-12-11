@@ -31,6 +31,8 @@
     )
   })
 
+  const route = useRoute()
+
   onMounted(async () => {
     if (!student.value) {
       await restoreStudent()
@@ -39,7 +41,8 @@
       await navigateTo('/reader/profile')
       return
     }
-    await loadActiveFormGroup()
+    const { classId } = route.query
+    await loadActiveFormGroup(typeof classId === 'string' ? classId : null)
     await loadProgress()
     dataLoaded.value = true
   })
@@ -91,7 +94,7 @@
     const d = settings.value.dyslexiaFont ? 'dyslexia-font' : ''
     return `reader-app ${t} ${d}`.trim()
   })
-
+// nothing
   const currentFormComponentsWithVideo = computed(() => {
     if (!activeForm.value?.id) return []
     return FormGroup.value.formComponents[activeForm.value.id] || []
@@ -122,6 +125,8 @@
     return rawUrl ? embedURL(rawUrl) : null
   })
 
+  const shouldAskBook = computed(() => Boolean(firstVideoUrl.value) && firstVideoComponent.value?.questionOptions?.askBook !== false)
+
   const firstVideoContext = computed(() => {
     const vc = firstVideoComponent.value
     if (!vc) return ''
@@ -142,7 +147,7 @@
     let filteredComponents = [...components]
 
     // Always remove the first video component so it doesn't appear in the form flow itself, only pre-form stage
-    if (firstVideoIndex !== -1) {
+    if (firstVideoIndex !== -1 && (shouldAskBook.value || !firstVideoUrl.value)) {
       filteredComponents.splice(firstVideoIndex, 1)
     }
 
@@ -150,6 +155,14 @@
   })
 
   const currentComponent = computed(() => currentFormComponents.value[currentComponentID.value])
+  const currentComponentChoices = computed(() => {
+    const choices = (currentComponent.value?.questionOptions as any)?.choices
+    if (!Array.isArray(choices)) return []
+
+    return choices
+      .map((choice: any, index: number) => ({ choice, index }))
+      .filter(({ choice }) => typeof choice?.text === 'string' && choice.text.trim().length > 0)
+  })
 
   // Click badge animations
   const xpClicked = ref(false)
@@ -212,7 +225,8 @@
 
   function startChallenge(form: any) {
     activeForm.value = form
-    preFormStep.value = 'ask'
+    preFormStep.value = shouldAskBook.value ? 'ask' : null
+    hasOwnBook.value = false
     currentComponentID.value = 0
     feedbackVisible.value = {}
     //load answers
@@ -364,7 +378,7 @@
       <section v-else class="space-y-6">
         <div class="mb-2">
           <h2 class="font-heading mb-4 text-4xl font-bold" style="color: var(--brand-dark)">
-            Daily Forms
+            {{ activeForm?.title || (FormGroup.forms.length === 1 ? FormGroup.forms[0].title : 'Choose a Form') }}
           </h2>
         </div>
 
@@ -375,10 +389,10 @@
             @submit.prevent="joinClass"
           >
             <label for="class-code" class="font-bold" style="color: var(--brand-dark)"
-              >Join a class</label
+              >Join a class *</label
             >
             <input
-              id="class-code"
+              id="class-code" required
               v-model="joinToken"
               type="text"
               minlength="5"
@@ -584,14 +598,14 @@
                 class="btn-fun rounded-2xl py-5 text-xl font-bold text-white shadow-lg hover:scale-105"
                 style="background: var(--brand-indigo)"
               >
-                Yes, I have a book!
+                Have a book
               </button>
               <button
                 @click="preFormStep = 'no-book'"
                 class="btn-fun rounded-2xl py-5 text-xl font-bold text-gray-900 shadow-lg hover:scale-105"
                 style="background: var(--brand-gold)"
               >
-                No, I need one
+                No
               </button>
             </div>
             <button
@@ -657,7 +671,7 @@
               <button
                 @click="preFormSkipToForm"
                 class="btn-fun rounded-2xl px-10 py-3 text-lg font-bold text-white shadow-lg hover:scale-105"
-                style="background: var(--brand-indigo)"
+                style="background: #4f46e5"
               >
                 Continue to Form
               </button>
@@ -671,17 +685,13 @@
             <!-- Progress bar -->
             <div class="absolute top-0 left-0 h-2 w-full bg-gray-100">
               <div
-                class="h-full transition-all duration-500"
-                style="background: var(--brand-indigo)"
+                class="h-full bg-[#4f46e5] transition-all duration-500"
                 :style="`width:${((currentComponentID + 1) / currentFormComponents.length) * 100}%`"
               />
             </div>
 
             <div class="mt-2 mb-4 flex items-center justify-between">
               <div>
-                <h3 class="font-heading text-2xl font-bold" style="color: var(--brand-dark)">
-                  {{ activeForm?.title }}
-                </h3>
                 <p class="font-bold text-gray-400">
                   Step {{ Number(currentComponentID) + 1 }} of {{ currentFormComponents?.length }}
                 </p>
@@ -800,12 +810,12 @@
                       <!-- MCQ -->
                       <div v-else-if="currentComponent.questionType === 'mcq'" class="space-y-3">
                         <button
-                          v-for="(choice, ci) in (currentComponent.questionOptions as any)?.choices"
-                          :key="ci"
-                          @click="answers[currentComponent.id] = String(ci)"
+                          v-for="({ choice, index }, displayIndex) in currentComponentChoices"
+                          :key="index"
+                          @click="answers[currentComponent.id] = String(index)"
                           class="w-full rounded-2xl border-2 p-5 text-left text-lg font-bold transition-all"
                           :style="
-                            answers[currentComponent.id] === String(ci)
+                            answers[currentComponent.id] === String(index)
                               ? 'border-color:var(--brand-indigo); background:rgba(224,96,77,0.1); color:var(--brand-indigo); transform:scale(1.02)'
                               : 'border-color:#f1f5f9; background:white; color:#374151'
                           "
@@ -813,13 +823,13 @@
                           <span
                             class="mr-3 inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-black"
                             :style="
-                              answers[currentComponent.id] === String(ci)
+                              answers[currentComponent.id] === String(index)
                                 ? 'background:var(--brand-indigo); color:white'
                                 : 'background:#f1f5f9; color:#6b7280'
                             "
-                            >{{ String.fromCharCode(65 + Number(ci)) }}</span
+                            >{{ String.fromCharCode(65 + Number(displayIndex)) }}</span
                           >
-                          <span v-html="(choice as any).text"></span>
+                          <span v-html="choice.text"></span>
                         </button>
                       </div>
 
@@ -827,7 +837,7 @@
                         @click="checkAnswer"
                         :disabled="!answers[currentComponent.id]"
                         class="btn-fun mt-6 w-full rounded-2xl py-4 text-xl font-bold text-white shadow-lg disabled:opacity-50"
-                        style="background: var(--brand-indigo)"
+                        style="background: #4f46e5"
                       >
                         Check Answer
                       </button>
@@ -844,7 +854,7 @@
                       "
                     >
                       <div
-                        class="mb-2 flex items-center gap-2 font-black tracking-widest uppercase"
+                        class="text-left font-black tracking-widest uppercase"
                         :style="
                           isCurrentComponentCorrect
                             ? 'color:var(--brand-mint)'
@@ -853,7 +863,7 @@
                       >
                         {{ isCurrentComponentCorrect ? '✨ Great job!' : '💡 Great Try!' }}
                       </div>
-                      <div class="space-y-2 font-medium text-gray-700">
+                      <div class="space-y-2 text-left font-medium text-gray-700 [&>:first-child]:mt-2">
                         <template v-if="feedbackReferenceText">
                           <p class="italic"><span v-html="feedbackReferenceText"></span></p>
                           <p

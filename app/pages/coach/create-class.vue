@@ -12,9 +12,11 @@ useHead({
 
 const router = useRouter()
 
+const { data: profile } = await useFetch('/api/coach/profile')
+const classTypesByPurpose: Record<string, string> = { studygroup: 'Study Group', other: 'Other' }
 const form = reactive({
   name: '',
-  type: 'Teacher',
+  type: classTypesByPurpose[profile.value?.tag ?? ''] ?? 'Teacher',
   school: '',
   district: '',
   zipcode: '',
@@ -28,16 +30,12 @@ const selectedClassToken = useCookie<string | null>('selected-class-token', {
 
 const isTeacherClassroom = computed(() => form.type === 'Teacher')
 
-watch(
-  () => form.type,
-  (newType) => {
-    if (newType !== 'Teacher') {
-      form.school = ''
-      form.district = ''
-      form.zipcode = ''
-    }
-  }
-)
+watch(profile, (saved) => {
+  if (!saved) return
+  form.school ||= saved.school ?? ''
+  form.district ||= saved.district ?? ''
+  form.zipcode ||= saved.zipcode ?? ''
+}, { immediate: true })
 
 async function createClass() {
   submissionError.value = ''
@@ -46,7 +44,7 @@ async function createClass() {
   try {
     const classroom = await $fetch<{ joinToken: string; name: string }>('/api/admin/classes', {
       method: 'POST',
-      body: form,
+      body: isTeacherClassroom.value ? { ...form } : { name: form.name, type: form.type },
     })
 
     selectedClassToken.value = classroom.joinToken
@@ -66,7 +64,7 @@ async function createClass() {
 }
 
 function cancel() {
-  router.push('/coach')
+  router.push('/coach/classes')
 }
 </script>
 
@@ -84,20 +82,18 @@ function cancel() {
       <form class="class-form" @submit.prevent="createClass">
         <div class="form-grid">
           <label class="field field-wide">
-            <span>Class name</span>
+            <span>Class name *</span>
 
             <input v-model="form.name" type="text" placeholder="Enter a class name" required />
           </label>
 
           <label class="field">
-            <span>Class type</span>
+            <span>Class type *</span>
 
             <select v-model="form.type">
               <option value="Teacher">Teacher Classroom</option>
 
               <option value="Study Group">Study Group</option>
-
-              <option value="Community Group">Community Group</option>
 
               <option value="Other">Other</option>
             </select>
@@ -105,7 +101,7 @@ function cancel() {
 
           <template v-if="isTeacherClassroom">
             <label class="field">
-              <span>School</span>
+              <span>School *</span>
 
               <input
                 v-model="form.school"
@@ -116,7 +112,7 @@ function cancel() {
             </label>
 
             <label class="field">
-              <span>School district</span>
+              <span>School district *</span>
 
               <input
                 v-model="form.district"
@@ -127,13 +123,13 @@ function cancel() {
             </label>
 
             <label class="field">
-              <span>ZIP code</span>
+              <span>ZIP code *</span>
 
               <input
                 v-model="form.zipcode"
                 type="text"
                 inputmode="numeric"
-                maxlength="10"
+                maxlength="5" pattern="[0-9]{5}"
                 placeholder="Enter a ZIP code"
                 required
               />

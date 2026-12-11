@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { appDialog } from '~/utils/app-dialog'
+
 import { getUserErrorMessage } from '~/utils/user-error'
 definePageMeta({ ssr: false, layout: "coach" })
 
@@ -18,6 +20,8 @@ const props = defineProps({
 
 const emit = defineEmits(['add', 'delete'])
 const { classId } = useSelectedClass()
+const editingId = ref<number | null>(null)
+const saving = ref(false)
 const subTab = ref('creation')
 const todayStr = new Date().toISOString().split('T')[0]
 
@@ -140,8 +144,14 @@ async function loadHistory () {
 }
 
 //Watcher, triggers fetch on tab switch
-watch(subTab, (tab) => { if (tab === 'history') loadHistory() })
+watch(subTab, (tab) => {
+  if (tab === 'history') {
+    if (editingId.value) resetForm()
+    loadHistory()
+  }
+})
 watch(classId, () => {
+  resetForm()
   allAnnouncements.value = []
   if (subTab.value === 'history') loadHistory()
 })
@@ -149,7 +159,7 @@ watch(classId, () => {
 //Deletes an announcement
 async function deleteAnnouncement (id: number) {
   //Show confirmation dialog before deleting
-  if (!confirm('Are you sure you want to permanently delete this announcement?')) return
+  if (!await appDialog('Are you sure you want to permanently delete this announcement?', true)) return
 
   try {
     //Sends DELETE request and removes the record from the local `allAnnouncements` array
@@ -162,19 +172,34 @@ async function deleteAnnouncement (id: number) {
     const idx = allAnnouncements.value.findIndex(a => a.id === id)
     if (idx !== -1) allAnnouncements.value.splice(idx, 1)
   } catch (error) {
-    alert(getUserErrorMessage(error, 'The announcement could not be deleted. Please try again.'))
+    appDialog(getUserErrorMessage(error, 'The announcement could not be deleted. Please try again.'))
   }
+}
+
+function resetForm() {
+  editingId.value = null
+  Object.assign(form, { title: '', content: '', icon: '🌟', startDate: todayStr, endDate: '' })
+}
+
+function editAnnouncement(ann: any) {
+  const content = parseContent(ann.content)
+  Object.assign(form, { title: content.title, content: content.body || '', icon: content.icon || '📢',
+    startDate: ann.postDate.slice(0, 10), endDate: ann.expiryDate?.slice(0, 10) || '' })
+  editingId.value = ann.id
+  subTab.value = 'creation'
 }
 
 //Handles form submission and uploads announcement data to the database
 async function postAnnouncement () {
   //Validate required fields
-  if (!form.title.trim() || !form.content.trim()) {
-    alert('Please fill in title and message!')
+  if (saving.value) return
+  if (!form.title.trim() || !form.startDate) {
+    appDialog('Enter an announcement title and publish date.')
     return
   }
 
   try {
+    saving.value = true
     if (!classId.value) {
       throw new Error('Select a class before posting an announcement')
     }
@@ -191,8 +216,9 @@ async function postAnnouncement () {
     }
 
     //Post to database
-    const newAnn = await $fetch('/api/announcement', {
-      method: 'POST',
+    await $fetch(editingId.value ? `/api/announcement/${editingId.value}` : '/api/announcement', {
+      method: editingId.value ? 'PATCH' : 'POST',
+      query: { classId: classId.value },
       body: {
         content,
         postDate,
@@ -212,15 +238,13 @@ async function postAnnouncement () {
       day: ''
     })
 
-    //Reset form fields after successful submission
-    form.title = ''
-    form.content = ''
-    form.icon = '🌟'
-    form.startDate = todayStr
-    form.endDate = ''
+    resetForm()
+    subTab.value = 'history'
   } catch (e) {
     console.error('Failed to post announcement:', e)
-    alert('Failed to post announcement. Please try again.')
+    appDialog(getUserErrorMessage(e, 'Could not save announcement.'))
+  } finally {
+    saving.value = false
   }
 }
 </script>
@@ -254,7 +278,7 @@ async function postAnnouncement () {
                 subTab === 'creation' ? 'bg-white text-indigo-800 shadow-md' : 'text-indigo-400 hover:text-indigo-600'
               ]"
             >
-              Post Announcement
+              {{ editingId ? 'Edit Announcement' : 'Post Announcement' }}
             </button>
             <button
               @click="subTab = 'history'"
@@ -280,7 +304,7 @@ async function postAnnouncement () {
                 <!-- Title + Icon -->
                 <div>
                   <label class="block text-xs font-medium text-gray-400 uppercase tracking-widest mb-3">
-                    Announcement Title
+                    Announcement Title *
                   </label>
                   <div class="flex gap-2">
                     <input
@@ -315,7 +339,7 @@ async function postAnnouncement () {
                 <div class="grid grid-cols-2 gap-4">
                   <div>
                     <label class="block text-xs font-medium text-gray-400 uppercase tracking-widest mb-3 italic">
-                      Publish From
+                      Publish From *
                     </label>
                     <input
                       v-model="form.startDate"
@@ -346,7 +370,7 @@ async function postAnnouncement () {
               <!-- Message Content -->
               <div>
                 <label class="block text-xs font-medium text-gray-400 uppercase tracking-widest mb-3">
-                  Message Content
+                  Message Content (optional)
                 </label>
                 <RichTextEditor
                   v-model="form.content"
@@ -355,13 +379,13 @@ async function postAnnouncement () {
                 />
               </div>
 
-              <!-- Submit -->
+              <button v-if="editingId" @click="resetForm(); subTab = 'history'">Cancel editing</button>
               <div class="flex justify-center pt-4">
                 <button
-                  @click="postAnnouncement"
+                  :disabled="saving" @click="postAnnouncement"
                   class="w-full py-4 bg-indigo-600 text-white rounded-lg font-medium text-xl hover:bg-indigo-700 transition shadow-xl shadow-indigo-200"
                 >
-                  Post Announcement
+                  {{ editingId ? 'Save changes' : 'Post Announcement' }}
                 </button>
               </div>
             </div>
@@ -390,7 +414,6 @@ async function postAnnouncement () {
                   </div>
                   <p class="text-gray-500 font-medium leading-relaxed">
                     <span v-if="form.content" v-html="form.content"></span>
-                    <span v-else>Your message will appear here...</span>
                   </p>
                 </div>
               </div>
@@ -463,7 +486,7 @@ async function postAnnouncement () {
                           {{ fmtDate(ann.postDate) }}{{ ann.expiryDate ? ' → ' + fmtDate(ann.expiryDate) : ' (Ongoing)' }}
                         </span>
 
-                        <!-- Delete button -->
+                        <button class="text-indigo-700" @click="editAnnouncement(ann)">Edit</button>
                         <button
                           @click="deleteAnnouncement(ann.id)"
                           class="ml-1 text-gray-300 hover:text-red-500 transition-colors duration-200"
@@ -521,7 +544,7 @@ async function postAnnouncement () {
                           {{ fmtDate(ann.postDate) }}{{ ann.expiryDate ? ' → ' + fmtDate(ann.expiryDate) : ' (Ongoing)' }}
                         </span>
 
-                        <!-- Delete button -->
+                        <button class="text-indigo-700" @click="editAnnouncement(ann)">Edit</button>
                         <button
                           @click="deleteAnnouncement(ann.id)"
                           class="ml-1 text-gray-300 hover:text-red-500 transition-colors duration-200"

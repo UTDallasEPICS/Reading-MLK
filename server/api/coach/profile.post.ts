@@ -1,3 +1,4 @@
+import { zipSchema } from '../../utils/schemas'
 import { z } from 'zod'
 import { prisma } from '../../utils/prisma'
 import { requireSession } from '../../utils/require-session'
@@ -8,7 +9,7 @@ const coachBaseSchema = z.object({
   district: z.string().trim().max(160).optional()
 })
 const coachExtendSchema = coachBaseSchema.extend({
-  zipcode: z.string().trim().regex(/^\d{5}(?:-\d{4})?$/).optional().or(z.literal(''))
+  zipcode: zipSchema.optional().or(z.literal(''))
 }).superRefine((data, context) => {
   if (data.purpose !== 'teacher') return
 

@@ -7,9 +7,10 @@
 
   // Retrieve the active student.
   const { student, settings: settings, restoreStudent } = useCurrentStudent()
-  const { totalFormsInGroup: totalForms, loadActiveFormGroup } = useCurrentFormGroup()
+  const { FormGroup, totalFormsInGroup: totalForms, loadActiveFormGroup } = useCurrentFormGroup()
   const { completedFormIds, loadProgress } = useCurrentStudentProgress()
   const checkingStudent = ref(true)
+  const completedAvailableForms = computed(() => FormGroup.value.forms.filter(form => completedFormIds.value.includes(form.id)).length)
 
   onMounted(async () => {
     if (!student.value) {
@@ -50,9 +51,12 @@
     }, 800)
   }
 
-  //TODO 3
-  //Announcement fetch all currently-active announcements
-  const { data: announcements } = await useFetch<any[] | null>('/api/announcement?active=true')
+  const { data: announcements } = await useAsyncData(
+    () => `reader-announcements-${student.value?.id ?? 'none'}`,
+    () => student.value
+      ? $fetch('/api/announcement', { query: { studentId: student.value.id, active: true } })
+      : Promise.resolve([]),
+  )
 
   //parseContent of announcement
   function parseContent(raw: any): { icon: string; title: string; body: string } {
@@ -91,7 +95,7 @@
   const completionMessage = computed(() => {
     return (
       ['', 'Nice!', 'Good Job!', 'Great Job!', 'Wow!', 'Awesome!', 'Amazing!'][
-        completedFormIds.value.length
+        completedAvailableForms.value
       ] ?? 'Spectacular!'
     )
   })
@@ -204,7 +208,7 @@
           </p>
         </div>
 
-        <!-- Daily Form CTA TODO 2-->
+        <!-- Form CTA -->
         <NuxtLink
           to="/reader/forms"
           class="group block w-full cursor-pointer rounded-3xl p-6 text-left text-white shadow-lg transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
@@ -219,9 +223,11 @@
               <p class="mb-1 text-sm font-bold tracking-widest uppercase opacity-80">
                 Today's Challenge
               </p>
-              <h3 class="font-heading text-3xl font-black">Start Your Daily Form</h3>
+              <h3 class="font-heading text-3xl font-black">
+                View Class Forms
+              </h3>
               <p class="mt-1 text-base font-medium opacity-80">
-                {{ completedFormIds.length }} out of {{ totalForms }} completed this week.
+                {{ completedAvailableForms }} of {{ totalForms }} available forms completed.
                 {{ completionMessage }}
               </p>
             </div>

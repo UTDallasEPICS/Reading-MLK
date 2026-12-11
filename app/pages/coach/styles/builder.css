@@ -58,6 +58,12 @@
   margin-bottom: 0.75rem;
 }
 
+.editor-bottom-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
 .preview-list {
   display: flex;
   flex-direction: column;
@@ -200,9 +206,9 @@
 .section-card { background: white; padding: 1.25rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.06); display: flex; flex-direction: column; gap: 1rem; }
 
 /* ── Week row ── */
-.week-row { display: flex; flex-direction: column; gap: 1rem; background: rgba(238,242,255,0.5); padding: 1rem; border-radius: 0.75rem; border: 1px solid rgba(224,231,255,0.5); }
-@media (min-width: 768px) { .week-row { flex-direction: row; justify-content: space-between; align-items: center; } }
-.week-label { font-size: 1.125rem; font-weight: 500; color: #1e1b4b; }
+.date-row { display: flex; flex-direction: column; gap: 1rem; background: rgba(238,242,255,0.5); padding: 1rem; border-radius: 0.75rem; border: 1px solid rgba(224,231,255,0.5); }
+@media (min-width: 768px) { .date-row { flex-direction: row; justify-content: space-between; align-items: center; } }
+.date-label { font-size: 1.125rem; font-weight: 500; color: #1e1b4b; }
 
 /* ── Title row ── */
 .title-row { display: flex; flex-direction: column; gap: 1.5rem; padding-top: 1rem; border-top: 1px solid #f8fafc; }
@@ -224,7 +230,6 @@
 .textarea-field { width: 100%; color: #374151; border: 2px solid #f8fafc; background: #f8fafc; border-radius: 0.75rem; padding: 0.75rem 1rem; outline: none; transition: all 0.15s; resize: none; font-size: 0.875rem; }
 .textarea-field:focus { background: white; border-color: #c7d2fe; }
 
-.input-base[type="date"]::-webkit-calendar-picker-indicator {filter: brightness(0); opacity: 1;}
 /* ── Add question buttons ── */
 .q-type-btns { display: flex; gap: 1rem; flex-wrap: wrap; }
 .q-type-btn  { flex: 1; font-weight: 500; padding: 1rem; border-radius: 0.75rem; border: 1px dashed; transition: all 0.15s; cursor: pointer; min-width: 140px; }
@@ -311,15 +316,6 @@
 .form-row-title { font-weight: 500; font-size: 1.25rem; color: #1f2937; }
 .form-row-meta  { font-size: 0.875rem; color: #9ca3af; font-weight: 500; }
 .form-row-actions { display: flex; gap: 0.5rem; align-items: center; flex-shrink: 0; }
-.week-badge {
-  background: #eef2ff; color: #4338ca; padding: 0.75rem;
-  border-radius: 0.75rem; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; min-width: 90px;
-  border: 1px solid #e0e7ff; flex-shrink: 0;
-}
-.week-badge-label { font-size: 0.5625rem; font-weight: 500; text-transform: uppercase; line-height: 1; margin-bottom: 0.25rem; }
-.week-badge-date  { font-size: 0.75rem; font-weight: 500; text-align: center; line-height: 1.25; margin-bottom: 0.25rem; }
-.week-badge-day   { font-size: 0.75rem; font-weight: 500; text-transform: uppercase; background: #4f46e5; color: white; padding: 0.125rem 0.5rem; border-radius: 0.5rem; margin-top: 0.25rem; }
 .status-pill { font-size: 0.625rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.1em; padding: 0.375rem 0.75rem; border-radius: 9999px; }
 .status-pill.active   { background: #dcfce7; color: #15803d; }
 .status-pill.inactive { background: #f3f4f6; color: #6b7280; }

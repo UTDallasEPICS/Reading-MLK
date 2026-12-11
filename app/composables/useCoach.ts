@@ -1,9 +1,7 @@
+import { appDialog } from '~/utils/app-dialog'
 // composables/useCoach.ts
 // Place this at: app/composables/useCoach.ts
-import dayjs from 'dayjs'
-import utc from 'dayjs/plugin/utc'
 
-dayjs.extend(utc)
 export const useCoach = () => {
   const { classId } = useSelectedClass()
   const callFormApi = async <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', params: Record<string, unknown> = {}, body?: Record<string, unknown>): Promise<T> => {
@@ -53,7 +51,7 @@ export const useCoach = () => {
   }
 
   const parseDateToYmd = (value: string) => {
-    const parsed = parseLocalDate(value)
+    const parsed = parseLocalDate(value.split('T')[0] ?? value)
 
     if (parsed) {
       return formatYmdLocal(parsed)
@@ -72,41 +70,32 @@ export const useCoach = () => {
     reference: question.reference ?? '',
     referenceEs: question.referenceEs ?? '',
     url: question.url ?? '',
+    ...(question.type === 'video' ? { askBook: question.askBook !== false } : {}),
     choices: Array.isArray(question.choices) ? question.choices : [],
   })
-
-  const toApiQuestionText = (question: any, fallbackTitle: string) => {
-    if (typeof question.text === 'string' && question.text.trim()) {
-      return question.text.trim()
-    }
-
-    if (typeof question.reference === 'string' && question.reference.trim()) {
-      return question.reference.trim()
-    }
-
-    return fallbackTitle || 'Untitled question'
-  }
 
   const mapApiFormToUi = (form: any) => {
     const questionList = Array.isArray(form.questions) ? form.questions : []
 
     return {
       id: Number(form.id),
-      weekStart: parseDateToYmd(form.weekStart || form.startDate || ''),
       startDate: parseDateToYmd(form.startDate || ''),
       endDate: parseDateToYmd(form.endDate || ''),
+      formGroup: Number(form.formGroup),
       day: form.day || 'Monday',
       title: form.title || `Form ${form.id}`,
       date: form.date || formatDate(form.startDate || ''),
       status: form.status || (form.published ? 'Active' : 'Unpublished'),
       questions: questionList.map((question: any, index: number) => ({
         id: Number(question.id ?? index + 1),
+        persistedId: Number(question.id),
         type: question.type || question.questionType || 'text',
         text: question.text || question.questionText || '',
         textEs: question.questionOptions?.textEs || '',
         reference: question.questionOptions?.reference || '',
         referenceEs: question.questionOptions?.referenceEs || '',
         url: question.questionOptions?.url || '',
+        ...(question.questionType === 'video' || question.type === 'video' ? { askBook: question.questionOptions?.askBook !== false } : {}),
         choices: Array.isArray(question.questionOptions?.choices) ? question.questionOptions.choices : question.choices,
       })),
     }
@@ -116,23 +105,31 @@ export const useCoach = () => {
   const builderSubTab  = useState<'history' | 'creation'>('builderSubTab', () => 'history')
   const formTitle      = useState('formTitle', () => '')
   const editingFormId  = useState<number | null>('editingFormId', () => null)
+  const draftFormId    = useState<number | null>('draftFormId', () => null)
+  const isPublishingForm = useState('isPublishingForm', () => false)
+  const draftSaveStatus = useState<'idle' | 'saving' | 'saved' | 'error'>('draftSaveStatus', () => 'idle')
   const questions      = useState<any[]>('questions', () => [])
 
-  // Date range — default to the current week
+  // Announcements retain their Monday-based filter.
   const todayDate = new Date()
   const dayOff = (todayDate.getDay() + 6) % 7
   const mon = new Date(todayDate)
   mon.setDate(todayDate.getDate() - dayOff)
   const monStr = formatYmdLocal(mon)
-  const sun = new Date(mon)
-  sun.setDate(mon.getDate() + 6)
+  const todayStr = formatYmdLocal(todayDate)
+  const minimumScheduleDate = () => formatYmdLocal(new Date())
 
-  const formStartDate    = useState('formStartDate', () => monStr)
-  const formEndDate      = useState('formEndDate', () => formatYmdLocal(sun))
-  const historyWeekStart = useState('historyWeekStart', () => '')
+  const formStartDate    = useState('formStartDate', () => todayStr)
+  const formEndDate      = useState('formEndDate', () => todayStr)
+  watch(formStartDate, (startDate) => {
+    if (parseLocalDate(startDate) && formEndDate.value && formEndDate.value < startDate) {
+      formEndDate.value = startDate
+    }
+  }, { immediate: true })
   const historyStatusSelection = useState<Array<'published' | 'unpublished'>>('historyStatusSelection', () => ['published', 'unpublished'])
-  const historyGroupStartDate = useState('historyGroupStartDate', () => '')
-  const historyGroupEndDate = useState('historyGroupEndDate', () => '')
+  const historyStartFrom = useState('historyStartFrom', () => '')
+  const historyStartTo = useState('historyStartTo', () => '')
+  const historySearchQuery = useState('historySearchQuery', () => '')
   const selectedFormDetails = useState<any | null>('selectedFormDetails', () => null)
 
   const toggleHistoryStatus = (value: 'published' | 'unpublished') => {
@@ -144,20 +141,29 @@ export const useCoach = () => {
     historyStatusSelection.value = [...historyStatusSelection.value, value]
   }
 
-  // ── Helpers ──
-  const getLastMonday = (dateStr: string) => {
-    const d = parseLocalDate(dateStr)
-    if (!d) return ''
+  const getScheduleDateError = () => {
+    if (!parseLocalDate(formStartDate.value)) return 'Please select a valid form start date'
 
-    const day = d.getDay()
-    const diffToMonday = day === 0 ? -6 : 1 - day
+    const formId = editingFormId.value ?? draftFormId.value
+    const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(formId))
+    const keepOpenEnded = existingForm && !existingForm.endDate && !formEndDate.value
+    if (!keepOpenEnded && !parseLocalDate(formEndDate.value)) return 'Please select a valid form end date'
+    if (formEndDate.value && formEndDate.value < formStartDate.value) return 'The form end date must be on or after the form start date'
+    const scheduleDates = [
+      { label: 'Form start date', value: formStartDate.value, original: existingForm?.startDate },
+      { label: 'Form end date', value: formEndDate.value, original: existingForm?.endDate },
+    ]
 
-    const monday = new Date(d)
-    monday.setDate(d.getDate() + diffToMonday)
+    for (const date of scheduleDates) {
+      if (date.value && date.value < minimumScheduleDate() && date.value !== date.original) {
+        return `${date.label} cannot be in the past`
+      }
+    }
 
-    return formatYmdLocal(monday)
+    return ''
   }
 
+  // ── Helpers ──
   const formatDate = (dateStr: string): string => {
     if (!dateStr) return ''
 
@@ -189,22 +195,25 @@ export const useCoach = () => {
 
   const filteredPublishedForms = computed(() =>
     publishedForms.value.filter((form) => {
+      if (form.status === 'Draft') return false
+      const search = historySearchQuery.value.trim().toLocaleLowerCase()
+      const matchesSearch = !search || String(form.title || '').toLocaleLowerCase().includes(search)
       const isActive = form.status === 'Active'
       const matchesPublished = historyStatusSelection.value.includes('published') && isActive
       const matchesUnpublished = historyStatusSelection.value.includes('unpublished') && !isActive
       const matchesStatus = matchesPublished || matchesUnpublished
 
-      const matchesGroupStart =
-        !historyGroupStartDate.value ||
-        !form.weekStart ||
-        form.weekStart >= historyGroupStartDate.value
+      const matchesFrom =
+        !historyStartFrom.value ||
+        !form.startDate ||
+        form.startDate >= historyStartFrom.value
 
-      const matchesGroupEnd =
-        !historyGroupEndDate.value ||
-        !form.weekStart ||
-        form.weekStart <= historyGroupEndDate.value
+      const matchesTo =
+        !historyStartTo.value ||
+        !form.startDate ||
+        form.startDate <= historyStartTo.value
 
-      return matchesStatus && matchesGroupStart && matchesGroupEnd
+      return matchesSearch && matchesStatus && matchesFrom && matchesTo
     })
   )
 
@@ -217,7 +226,6 @@ export const useCoach = () => {
     try {
       const forms = await callFormApi<any[]>('GET', {
         action: 'listForms',
-        weeklyDate: historyWeekStart.value || undefined,
       })
       publishedForms.value = (forms ?? []).map(mapApiFormToUi)
     } catch (error) {
@@ -225,54 +233,13 @@ export const useCoach = () => {
     }
   }
 
-  const syncGroupRangeFromWeeklyDate = async () => {
-    if (!classId.value) {
-      historyGroupStartDate.value = ''
-      historyGroupEndDate.value = ''
-      return
-    }
-
-    if (!historyWeekStart.value) {
-      historyGroupStartDate.value = ''
-      historyGroupEndDate.value = ''
-      return
-    }
-
-    const fallbackWeekStart = getLastMonday(historyWeekStart.value)
-    const fallbackWeekEnd = dayjs.utc(fallbackWeekStart).add(6, 'day').format('YYYY-MM-DD')
-
-    try {
-      const result = await callFormApi<{
-        found: boolean
-        startDate: string | null
-        endDate: string | null
-      }>('GET', {
-        action: 'resolveFormGroupRangeByDate',
-        weeklyDate: historyWeekStart.value,
-      })
-
-      if (!result?.found) {
-        historyGroupStartDate.value = fallbackWeekStart
-        historyGroupEndDate.value = fallbackWeekEnd
-        return
-      }
-
-      historyGroupStartDate.value = parseDateToYmd(result.startDate || '')
-      historyGroupEndDate.value = parseDateToYmd(result.endDate || '') || fallbackWeekEnd
-    } catch (error) {
-      console.error('Failed to resolve form group range', error)
-      historyGroupStartDate.value = fallbackWeekStart
-      historyGroupEndDate.value = fallbackWeekEnd
-    }
-  }
-
   watch(
-    [historyWeekStart, classId],
+    classId,
     async () => {
       publishedForms.value = []
       selectedFormDetails.value = null
       editingFormId.value = null
-      await syncGroupRangeFromWeeklyDate()
+      draftFormId.value = null
       await loadPublishedForms()
     },
     { immediate: true }
@@ -308,123 +275,188 @@ export const useCoach = () => {
     questions.value.push(q)
   }
 
+  const serializeQuestion = (question: any) => ({
+    id: question.persistedId,
+    questionType: question.type,
+    questionText: question.text ?? '',
+    questionOptions: buildQuestionOptions(question),
+  })
+
+  let draftSavePromise: Promise<void> | null = null
+  let draftSaveQueued = false
+
+  const draftSnapshot = () => JSON.stringify([formTitle.value, formStartDate.value, formEndDate.value,
+    questions.value.map(({ id, persistedId, ...content }) => content)])
+  const initialDraft = useState('initialDraftSnapshot', () => '')
+  const hasUnsavedDraft = computed(() => builderSubTab.value === 'creation' && !editingFormId.value && initialDraft.value !== draftSnapshot())
+  const startNewForm = () => {
+    editingFormId.value = null
+    draftFormId.value = null
+    draftSaveStatus.value = 'idle'
+    formTitle.value = ''
+    formStartDate.value = minimumScheduleDate()
+    formEndDate.value = formStartDate.value
+    questions.value = defaultQuestions()
+    initialDraft.value = draftSnapshot()
+    builderSubTab.value = 'creation'
+  }
+
+  const performDraftSave = async () => {
+    if (editingFormId.value || builderSubTab.value !== 'creation') return
+
+    if (!hasUnsavedDraft.value) return
+    const savingSnapshot = draftSnapshot()
+    draftSaveStatus.value = 'saving'
+    try {
+      const dateError = getScheduleDateError()
+      if (dateError) throw new Error(dateError)
+
+      const savingQuestions = [...questions.value]
+      const payload = {
+        questions: savingQuestions.map(serializeQuestion),
+        startDate: formStartDate.value,
+        endDate: formEndDate.value || null,
+        published: false,
+        title: formTitle.value.trim() || 'Untitled Draft',
+      }
+      const response = draftFormId.value
+        ? await callFormApi<any>('PUT', {}, {
+            action: 'updateForm',
+            id: draftFormId.value,
+            ...payload,
+          })
+        : await callFormApi<any>('POST', {}, {
+            action: 'createForm',
+            ...payload,
+          })
+      const draft = response?.data ?? response
+
+      if (!draft?.id) {
+        throw new Error('Draft could not be saved')
+      }
+
+      draftFormId.value = Number(draft.id)
+      savingQuestions.forEach((question, index) => {
+        question.persistedId = draft.questions[index].id
+      })
+      initialDraft.value = savingSnapshot
+      draftSaveStatus.value = 'saved'
+      await loadPublishedForms()
+    } catch (error) {
+      draftSaveStatus.value = 'error'
+      throw error
+    }
+  }
+
+  const saveDraft = () => {
+    if (draftSavePromise) {
+      draftSaveQueued = true
+      return draftSavePromise
+    }
+
+    draftSavePromise = (async () => {
+      do {
+        draftSaveQueued = false
+        await performDraftSave()
+      } while (draftSaveQueued)
+    })().finally(() => {
+      draftSavePromise = null
+    })
+    return draftSavePromise
+  }
+
   const publishForm = async () => {
-    if (!formTitle.value)       { alert('Please enter a title!');           return }
-    if (!parseLocalDate(formStartDate.value)) { alert('Please select a start date!'); return }
-    if (!parseLocalDate(formEndDate.value)) { alert('Please select an end date!'); return }
-    if (formEndDate.value < formStartDate.value) {
-      alert('The end date must be on or after the start date!')
+    if (isPublishingForm.value) return
+    if (!formTitle.value)       { appDialog('Please enter a title!');           return }
+    const dateError = getScheduleDateError()
+    if (dateError) {
+      appDialog(dateError)
       return
     }
 
+    if (editingFormId.value) {
+      const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(editingFormId.value))
+      const originalStartDate = existingForm?.startDate || ''
+      const originalEndDate = existingForm?.endDate || ''
+      const hasChanges = !existingForm ||
+        formTitle.value.trim() !== existingForm.title ||
+        formStartDate.value !== originalStartDate ||
+        formEndDate.value !== originalEndDate ||
+        JSON.stringify(questions.value) !== JSON.stringify(existingForm.questions)
+
+      if (!hasChanges) {
+        editingFormId.value = null
+        builderSubTab.value = 'history'
+        return
+      }
+
+      if (!await appDialog('Publish these changes to the edited form? Students will see the updated version.', true)) {
+        return
+      }
+    }
+
+    isPublishingForm.value = true
     try {
       if (editingFormId.value) {
         await callFormApi('PUT', {}, {
+          questions: questions.value.map(serializeQuestion),
           action: 'updateForm',
           id: editingFormId.value,
           startDate: formStartDate.value,
-          endDate: formEndDate.value,
+          endDate: formEndDate.value || null,
           published: true,
           title: formTitle.value,
         })
 
-        const existingForm = publishedForms.value.find((form) => Number(form.id) === Number(editingFormId.value))
-        const existingComponentIds = new Set<number>(
-          (existingForm?.questions ?? [])
-            .map((question: any) => Number(question.id))
-            .filter((questionId: number) => Number.isInteger(questionId) && questionId > 0)
-        )
-
-        for (let index = 0; index < questions.value.length; index++) {
-          const question = questions.value[index]
-          const numericQuestionId = Number(question.id)
-          const isExistingComponent = Number.isInteger(numericQuestionId) && existingComponentIds.has(numericQuestionId)
-
-          if (isExistingComponent) {
-            await callFormApi('PUT', {}, {
-              action: 'updateComponent',
-              id: numericQuestionId,
-              order: index,
-              questionType: question.type,
-              questionText: toApiQuestionText(question, formTitle.value),
-              questionOptions: buildQuestionOptions(question),
-            })
-
-            existingComponentIds.delete(numericQuestionId)
-          } else {
-            await callFormApi('POST', {}, {
-              action: 'createComponent',
-              form: editingFormId.value,
-              order: index,
-              questionType: question.type,
-              questionText: toApiQuestionText(question, formTitle.value),
-              questionOptions: buildQuestionOptions(question),
-            })
-          }
-        }
-
-        for (const removedId of existingComponentIds) {
-          await callFormApi('DELETE', {}, {
-            action: 'deleteComponent',
-            id: removedId,
-          })
-        }
-
         await loadPublishedForms()
         editingFormId.value = null
         builderSubTab.value = 'history'
-        alert('Form updated successfully')
+        appDialog('Form updated successfully')
         return
       }
 
-      const createdFormResponse = await callFormApi<any>('POST', {}, {
-        action: 'createForm',
+      await saveDraft()
+      const draftId = draftFormId.value
+      if (!draftId) throw new Error('Draft could not be found after saving')
+
+      await callFormApi('PUT', {}, {
+        action: 'updateForm',
+        id: draftId,
         startDate: formStartDate.value,
-        endDate: formEndDate.value,
+        endDate: formEndDate.value || null,
         published: true,
         title: formTitle.value,
       })
-
-      const createdForm = createdFormResponse?.data
-
-      if (!createdForm?.id) {
-        throw new Error('Form creation did not return an ID')
-      }
-
-      for (let index = 0; index < questions.value.length; index++) {
-        const question = questions.value[index]
-
-        await callFormApi('POST', {}, {
-          action: 'createComponent',
-          form: createdForm.id,
-          order: index,
-          questionType: question.type,
-          questionText: toApiQuestionText(question, formTitle.value),
-          questionOptions: buildQuestionOptions(question),
-        })
-      }
+      editingFormId.value = draftId
+      draftFormId.value = null
       await loadPublishedForms()
-      alert('Form published successfully')
+      builderSubTab.value = 'history'
+      appDialog('Form published successfully')
     } catch (error) {
       console.error('Failed to publish form', error)
-      alert('Failed to publish form. Please try again.')
+      appDialog((error as any)?.data?.statusMessage || 'Failed to publish form. Please try again.')
+    } finally {
+      isPublishingForm.value = false
     }
   }
 
   const editPublishedForm = (form: any) => {
     formTitle.value     = form.title
-    formStartDate.value = form.startDate || form.weekStart || formStartDate.value
-    formEndDate.value   = form.endDate || form.startDate || form.weekStart || formStartDate.value
+    formStartDate.value = form.startDate || formStartDate.value
+    formEndDate.value   = form.endDate || ''
     questions.value     = JSON.parse(JSON.stringify(form.questions))
-    editingFormId.value = form.id
+    editingFormId.value = form.status === 'Draft' ? null : form.id
+    draftFormId.value = form.status === 'Draft' ? form.id : null
+    initialDraft.value = draftSnapshot()
+    draftSaveStatus.value = 'idle'
     builderSubTab.value = 'creation'
     navigateTo({ path: '/coach/builder', query: { class: classId.value } })
   }
 
   const deletePublishedForm = async () => {
-    const formId = editingFormId.value
+    const formId = editingFormId.value ?? draftFormId.value
     if (formId === null) return
-    if (!window.confirm('Are you sure you want to delete this form?')) return
+    if (!await appDialog('Are you sure you want to delete this form?', true)) return
 
     try {
       await callFormApi('DELETE', {}, {
@@ -434,26 +466,24 @@ export const useCoach = () => {
 
       publishedForms.value = publishedForms.value.filter((form) => Number(form.id) !== formId)
       editingFormId.value = null
+      draftFormId.value = null
       formTitle.value = ''
       questions.value = defaultQuestions()
       builderSubTab.value = 'history'
     } catch (error) {
       console.error('Failed to delete form', error)
-      alert('Failed to delete form. Please try again.')
+      appDialog('Failed to delete form. Please try again.')
     }
   }
 
   const toggleFormPublish = async (form: any) => {
-// "unpublished" = "nonactive"  b
-// a form being "published" is measured with True and False - boolean value
-    form.status = form.status === 'Active' ? 'Unpublished' : 'Active'
-    const newStatus = form.status === 'Active' ? true : false
-
-    await callFormApi('PUT', {}, {
-      action: 'updateForm',
-      id: form.id,
-      published: newStatus,
-    })
+    const published = form.status !== 'Active'
+    try {
+      await callFormApi('PUT', {}, { action: 'updateForm', id: form.id, published })
+      form.status = published ? 'Active' : 'Unpublished'
+    } catch (error: any) {
+      appDialog(error?.data?.statusMessage || 'Could not change the form publication status')
+    }
   }
 
   const viewFormDetails = (form: any) => {
@@ -556,7 +586,7 @@ export const useCoach = () => {
 
   const addAnnouncement = () => {
     const na = newAnnouncement.value
-    if (!na.title || !na.content) { alert('Please fill in title and message!'); return }
+    if (!na.title) { appDialog('Enter an announcement title.'); return }
     announcements.value.push({ id: Date.now(), ...JSON.parse(JSON.stringify(na)) })
     newAnnouncement.value = {
       title: '', content: '', icon: '🌟',
@@ -571,13 +601,13 @@ export const useCoach = () => {
 
   return {
     // builder
-    builderSubTab, formTitle, editingFormId, questions,
-    formStartDate, formEndDate, historyWeekStart, historyStatusSelection, historyGroupStartDate, historyGroupEndDate, toggleHistoryStatus, getLastMonday,
-    formatDate, defaultQuestions,
+    builderSubTab, formTitle, editingFormId, draftFormId, isPublishingForm, draftSaveStatus, questions, minimumScheduleDate,
+    formStartDate, formEndDate, historyStatusSelection, historyStartFrom, historyStartTo, historySearchQuery, toggleHistoryStatus,
+    formatDate, defaultQuestions, startNewForm, hasUnsavedDraft,
     publishedForms, filteredPublishedForms,
     selectedFormDetails, viewFormDetails,
     draggedIdx, dragStart, onDrop,
-    addQuestion, publishForm, editPublishedForm, deletePublishedForm, toggleFormPublish,
+    addQuestion, publishForm, saveDraft, editPublishedForm, deletePublishedForm, toggleFormPublish,
     loadPublishedForms,
     // progress
     students, searchStudent, sortStudent, filteredAndSortedStudents,

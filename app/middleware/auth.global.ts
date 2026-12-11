@@ -65,15 +65,22 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   if (
     isCoachRoute
-    && coachProfile
+    && to.path !== '/coach/classes'
     && to.path !== '/coach/create-class'
     && to.path !== '/coach/onboarding'
   ) {
     const requestFetch = useRequestFetch()
     const classes = await requestFetch<Array<{ joinToken: string }>>('/api/admin/classes')
 
+    const stored = useCookie<string | null>('selected-class-token')
+    const token = to.query.class || stored.value
+    if (classes.some(c => c.joinToken === token)) {
+      stored.value = String(token)
+    } else if (classes.length) {
+      return navigateTo({ path: to.path, query: { ...to.query, class: (classes.find(c => c.joinToken === 'FOMLK') || classes[0])!.joinToken } })
+    }
     if (classes.length === 0) {
-      return navigateTo('/coach/create-class')
+      return navigateTo('/coach/classes')
     }
   }
 })

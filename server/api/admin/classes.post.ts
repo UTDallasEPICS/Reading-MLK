@@ -6,7 +6,6 @@ import { MLK_CLASS_CODE } from '../../utils/class-codes'
 const coachTagByClassType = {
   Teacher: 'teacher',
   'Study Group': 'studygroup',
-  'Community Group': 'other',
   Other: 'other',
 } as const
 
@@ -59,6 +58,17 @@ export default defineEventHandler(async (event) => {
         id: true,
       },
     })
+
+    if (data.type === 'Teacher') {
+      const school = { school: data.school!, district: data.district!, zipcode: data.zipcode! }
+      await transaction.coach.updateMany({
+        where: { id: coach.id, OR: [
+          { school: null }, { district: null }, { zipcode: null },
+          { school: { not: school.school } }, { district: { not: school.district } }, { zipcode: { not: school.zipcode } },
+        ] },
+        data: { ...school, tag: 'teacher', verified: false },
+      })
+    }
 
     return await transaction.class.create({
       data: {

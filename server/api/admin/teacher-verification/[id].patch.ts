@@ -1,3 +1,4 @@
+import { zipSchema } from '../../../utils/schemas'
 import { z } from 'zod'
 import { prisma } from '../../../utils/prisma'
 import { requireAdmin } from '../../../utils/require-session'
@@ -6,7 +7,7 @@ const verificationUpdateSchema = z.object({
   status: z.enum(['Approved', 'Denied']).optional(),
   school: z.string().trim().min(1).max(160).optional(),
   district: z.string().trim().min(1).max(160).optional(),
-  zipcode: z.string().trim().regex(/^\d{5}(?:-\d{4})?$/).optional(),
+  zipcode: zipSchema.optional(),
 })
 
 export default defineEventHandler(async (event) => {
