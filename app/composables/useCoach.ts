@@ -1,3 +1,4 @@
+import { appDialog } from '~/utils/app-dialog'
 // composables/useCoach.ts
 // Place this at: app/composables/useCoach.ts
 
@@ -366,10 +367,10 @@ export const useCoach = () => {
 
   const publishForm = async () => {
     if (isPublishingForm.value) return
-    if (!formTitle.value)       { alert('Please enter a title!');           return }
+    if (!formTitle.value)       { appDialog('Please enter a title!');           return }
     const dateError = getScheduleDateError()
     if (dateError) {
-      alert(dateError)
+      appDialog(dateError)
       return
     }
 
@@ -389,7 +390,7 @@ export const useCoach = () => {
         return
       }
 
-      if (!window.confirm('Publish these changes to the edited form? Students will see the updated version.')) {
+      if (!await appDialog('Publish these changes to the edited form? Students will see the updated version.', true)) {
         return
       }
     }
@@ -410,7 +411,7 @@ export const useCoach = () => {
         await loadPublishedForms()
         editingFormId.value = null
         builderSubTab.value = 'history'
-        alert('Form updated successfully')
+        appDialog('Form updated successfully')
         return
       }
 
@@ -430,10 +431,10 @@ export const useCoach = () => {
       draftFormId.value = null
       await loadPublishedForms()
       builderSubTab.value = 'history'
-      alert('Form published successfully')
+      appDialog('Form published successfully')
     } catch (error) {
       console.error('Failed to publish form', error)
-      alert((error as any)?.data?.statusMessage || 'Failed to publish form. Please try again.')
+      appDialog((error as any)?.data?.statusMessage || 'Failed to publish form. Please try again.')
     } finally {
       isPublishingForm.value = false
     }
@@ -455,7 +456,7 @@ export const useCoach = () => {
   const deletePublishedForm = async () => {
     const formId = editingFormId.value ?? draftFormId.value
     if (formId === null) return
-    if (!window.confirm('Are you sure you want to delete this form?')) return
+    if (!await appDialog('Are you sure you want to delete this form?', true)) return
 
     try {
       await callFormApi('DELETE', {}, {
@@ -471,7 +472,7 @@ export const useCoach = () => {
       builderSubTab.value = 'history'
     } catch (error) {
       console.error('Failed to delete form', error)
-      alert('Failed to delete form. Please try again.')
+      appDialog('Failed to delete form. Please try again.')
     }
   }
 
@@ -481,7 +482,7 @@ export const useCoach = () => {
       await callFormApi('PUT', {}, { action: 'updateForm', id: form.id, published })
       form.status = published ? 'Active' : 'Unpublished'
     } catch (error: any) {
-      alert(error?.data?.statusMessage || 'Could not change the form publication status')
+      appDialog(error?.data?.statusMessage || 'Could not change the form publication status')
     }
   }
 
@@ -585,7 +586,7 @@ export const useCoach = () => {
 
   const addAnnouncement = () => {
     const na = newAnnouncement.value
-    if (!na.title || !na.content) { alert('Please fill in title and message!'); return }
+    if (!na.title) { appDialog('Enter an announcement title.'); return }
     announcements.value.push({ id: Date.now(), ...JSON.parse(JSON.stringify(na)) })
     newAnnouncement.value = {
       title: '', content: '', icon: '🌟',

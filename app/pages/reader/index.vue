@@ -51,9 +51,12 @@
     }, 800)
   }
 
-  //TODO 3
-  //Announcement fetch all currently-active announcements
-  const { data: announcements } = await useFetch<any[] | null>('/api/announcement?active=true')
+  const { data: announcements } = await useAsyncData(
+    () => `reader-announcements-${student.value?.id ?? 'none'}`,
+    () => student.value
+      ? $fetch('/api/announcement', { query: { studentId: student.value.id, active: true } })
+      : Promise.resolve([]),
+  )
 
   //parseContent of announcement
   function parseContent(raw: any): { icon: string; title: string; body: string } {

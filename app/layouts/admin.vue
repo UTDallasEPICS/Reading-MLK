@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const sidebarHidden = useCookie<boolean>('sidebar-hidden', { default: () => false })
 import './admin.css'
 
 const canCreateAdmins = ref(false)
@@ -23,6 +24,7 @@ const navigation = computed(() => {
     items.push({ label: 'Create Admin', route: '/admin/create-admin' })
   }
 
+  items.push({ label: 'Class Management', route: '/coach/classes' })
   return items
 })
 
@@ -39,7 +41,7 @@ onMounted(async () => {
 
 <template>
   <div class="portal-layout">
-    <aside class="portal-sidebar">
+    <aside id="portal-navigation" v-show="!sidebarHidden" class="portal-sidebar">
       <div class="portal-sidebar-content">
         <NuxtLink to="/admin" class="portal-logo">
           <img src="/logo.png" alt="Reading Huddle" class="portal-logo-icon" />
@@ -89,7 +91,9 @@ onMounted(async () => {
           </h1>
         </div>
 
-        <ClassContextSelect />
+        <button type="button" aria-controls="portal-navigation" :aria-expanded="!sidebarHidden" @click="sidebarHidden = !sidebarHidden">
+          {{ sidebarHidden ? 'Show sidebar' : 'Hide sidebar' }}
+        </button>
       </header>
 
       <main class="portal-main">

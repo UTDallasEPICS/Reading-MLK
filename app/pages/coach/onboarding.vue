@@ -33,7 +33,7 @@ async function submit() {
   <main class="onboarding-page">
     <section class="onboarding-card">
       <p class="eyebrow">Reading Coach Setup</p>
-      <h1>What is the purpose of your account?</h1>
+      <h1>What is the purpose of your account? *</h1>
 
       <form @submit.prevent="submit">
         <div class="purpose-options">
@@ -57,18 +57,18 @@ async function submit() {
           <p>Your information will be sent to an administrator for teacher verification.</p>
 
           <label>
-            <span>School</span>
+            <span>School *</span>
             <input v-model="form.school" required maxlength="160" placeholder="School name">
           </label>
 
           <label>
-            <span>School district</span>
+            <span>School district *</span>
             <input v-model="form.district" required maxlength="160" placeholder="District name">
           </label>
 
           <label>
-            <span>ZIP code</span>
-            <input v-model="form.zipcode" required inputmode="numeric" maxlength="10" pattern="\d{5}(-\d{4})?" placeholder="12345">
+            <span>ZIP code *</span>
+            <input v-model="form.zipcode" required inputmode="numeric" maxlength="5" pattern="[0-9]{5}" placeholder="12345">
           </label>
         </div>
 

@@ -34,8 +34,8 @@ export const auth = betterAuth({
             text,
             attachments: [
               {
-                filename: 'reading-huddle-logo.png',
-                path: `${process.cwd()}/public/logo.png`,
+                filename: 'reading-huddle-logo.jpg',
+                path: `${process.cwd()}/public/logo.jpg`,
                 cid: 'reading-huddle-logo',
                 contentDisposition: 'inline',
               },

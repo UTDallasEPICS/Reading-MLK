@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appDialog } from '~/utils/app-dialog'
 definePageMeta({
   ssr: false,
   layout: 'admin',
@@ -111,6 +112,11 @@ async function saveApplicationChanges() {
     return
   }
 
+  if (!selectedApplication.value.school.trim() || !selectedApplication.value.district.trim() || !/^[0-9]{5}$/.test(selectedApplication.value.zipcode)) {
+    appDialog('Enter a school, district, and five-digit ZIP code.')
+    return
+  }
+
   await $fetch(`/api/admin/teacher-verification/${selectedApplication.value.id}`, {
     method: 'PATCH',
     body: {
@@ -217,7 +223,7 @@ async function saveApplicationChanges() {
           </div>
 
           <div class="application-detail">
-            <span class="detail-label">District</span>
+            <span class="detail-label">District *</span>
             <span>{{ application.district }}</span>
           </div>
 
@@ -331,18 +337,18 @@ async function saveApplicationChanges() {
             </label>
 
             <label>
-              <span>School or organization</span>
+              <span>School or organization *</span>
               <input v-model="selectedApplication.school" type="text">
             </label>
 
             <label>
-              <span>District</span>
+              <span>District *</span>
               <input v-model="selectedApplication.district" type="text">
             </label>
 
             <label>
-              <span>ZIP code</span>
-              <input v-model="selectedApplication.zipcode" type="text">
+              <span>ZIP code *</span>
+              <input v-model="selectedApplication.zipcode" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" type="text">
             </label>
           </div>
 

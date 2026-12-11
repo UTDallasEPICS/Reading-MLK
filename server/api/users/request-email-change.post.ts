@@ -66,8 +66,8 @@ export default defineEventHandler(async (event) => {
       text: `Confirm your new Reading Huddle email address:\n\n${confirmUrl}\n\nThis link expires in 1 hour. If you did not request this change, ignore this email.`,
       attachments: [
         {
-          filename: 'reading-huddle-logo.png',
-          path: `${process.cwd()}/public/logo.png`,
+          filename: 'reading-huddle-logo.jpg',
+          path: `${process.cwd()}/public/logo.jpg`,
           cid: 'reading-huddle-logo',
           contentDisposition: 'inline',
         },

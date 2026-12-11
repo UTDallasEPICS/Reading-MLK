@@ -11,15 +11,20 @@ export default defineEventHandler(async (event) => {
   const classToken = typeof query.classId === 'string' ? query.classId : null
 
   if (method === 'GET') {
-    let classId: string | null = null
+    let scope: { class: string } | { Class: { Students: { some: { id: number; parentUserId: string } } } }
 
     if (classToken) {
-      classId = (await requireClassAccess(event, classToken)).classId
+      scope = { class: (await requireClassAccess(event, classToken)).classId }
     } else {
-      await requireSession(event)
+      const session = await requireSession(event)
+      const studentId = Number(query.studentId)
+      if (!Number.isSafeInteger(studentId) || studentId <= 0) {
+        throw createError({ statusCode: 400, statusMessage: 'Select a reader profile' })
+      }
+      scope = { Class: { Students: { some: { id: studentId, parentUserId: session.user.id } } } }
     }
 
-    const activeWhere = query.active === 'true'
+    const activeWhere = !classToken || query.active === 'true'
       ? {
           postDate: { lte: now },
           OR: [{ expiryDate: null }, { expiryDate: { gte: now } }],
@@ -29,7 +34,7 @@ export default defineEventHandler(async (event) => {
     return await prisma.announcement.findMany({
       where: {
         ...activeWhere,
-        ...(classId ? { class: classId } : {}),
+        ...scope,
       },
       orderBy: { postDate: 'desc' },
     })

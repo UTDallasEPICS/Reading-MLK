@@ -71,7 +71,17 @@ export default defineEventHandler(async (event) => {
 
     const data : Prisma.StudentUpdateInput = {}
 
-    if (body.data.settings !== undefined) { data.settings = { ...(student.settings as Prisma.JsonObject || {}), ...body.data.settings }}
+    if (body.data.name !== undefined) data.name = body.data.name
+
+    if (body.data.settings) {
+      const previous = (student.settings || {}) as Prisma.JsonObject
+      const { pet, ...preferences } = body.data.settings
+      data.settings = {
+        ...previous,
+        ...preferences,
+        ...(pet ? { pet: { ...(previous.pet as Prisma.JsonObject), type: pet.type } } : {}),
+      }
+    }
 
     const updatedStudent = await prisma.student.update({
       where: {
