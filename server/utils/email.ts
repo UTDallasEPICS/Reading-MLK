@@ -62,6 +62,7 @@ export function renderReadingHuddleEmail({
         .copy, .footnote { color:#d3d6df !important; }
         .action { background:#f2bf64 !important; color:#182139 !important; }
       }
+      [data-ogsc] .action, [data-ogsb] .action { background:#f2bf64 !important; color:#182139 !important; }
     </style>
     <title>${safeTitle}</title>
   </head>
@@ -73,14 +74,14 @@ export function renderReadingHuddleEmail({
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="card" style="max-width:520px;background:#fffdf8;border-top:4px solid #b97d30;border-radius:12px;">
             <tr>
               <td style="padding:24px;">
-                <a href="${escapeHtml(readingHuddleUrl('/'))}" style="display:inline-block;background-color:#fff4df;background-image:linear-gradient(#fff4df,#fff4df);border-radius:50%;padding:5px;">
-                  <img src="cid:reading-huddle-logo" width="68" height="68" alt="Reading Huddle home" style="display:block;border:0;">
+                <a href="${escapeHtml(readingHuddleUrl('/'))}" style="display:inline-block;">
+                  <img src="cid:reading-huddle-logo" width="84" height="84" alt="Reading Huddle home" style="display:block;border:0;border-radius:8px;">
                 </a>
                 <h1 class="heading" style="margin:16px 0 10px;font-family:Georgia,serif;font-size:30px;line-height:1.18;color:#182139;">${safeTitle}</h1>
                 <p class="copy" style="margin:0;font-size:16px;line-height:1.55;color:#465065;">${safeBody}</p>
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;">
                   <tr>
-                    <td align="center" bgcolor="#182139" class="action" style="border-radius:8px;">
+                    <td align="center" bgcolor="#182139" class="action" style="background:#182139;border-radius:8px;">
                       <a href="${safeActionUrl}" class="action" style="display:inline-block;padding:14px 24px;font-size:16px;font-weight:bold;line-height:20px;text-decoration:none;color:#ffffff;border-radius:8px;">${safeActionText}</a>
                     </td>
                   </tr>
