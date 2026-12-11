@@ -11,10 +11,6 @@ const navigation = computed(() => {
       route: '/admin',
     },
     {
-      label: 'Class Management',
-      route: '/coach/classes',
-    },
-    {
       label: 'Data',
       route: '/admin/data',
     },
@@ -28,6 +24,7 @@ const navigation = computed(() => {
     items.push({ label: 'Create Admin', route: '/admin/create-admin' })
   }
 
+  items.push({ label: 'Class Management', route: '/coach/classes' })
   return items
 })
 

@@ -203,7 +203,7 @@ watch(settings, (newSettings) => {
         </div>
       </div>
 
-      <NuxtLink to="/" class="block text-center font-semibold text-indigo-700 underline">
+      <NuxtLink to="/" class="block text-center font-semibold text-indigo-700 no-underline">
         {{ settings.language === 'es' ? 'Volver al portal' : 'Back to Portal' }}
       </NuxtLink>
       <button

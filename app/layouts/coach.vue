@@ -46,11 +46,11 @@ function navigateWithinClass(path: string) {
 
         <p class="rh-nav-label">Reading Coach Tools</p>
         <nav class="rh-nav">
-          <NuxtLink to="/coach/classes" class="rh-nav-btn" exact-active-class="rh-nav-active">Class Management</NuxtLink>
           <button @click="navigateWithinClass('/coach')"               class="rh-nav-btn" :class="{ 'rh-nav-active': route.path === '/coach' }">Dashboard</button>
           <button @click="navigateWithinClass('/coach/builder')"       class="rh-nav-btn" :class="{ 'rh-nav-active': route.path === '/coach/builder' }">Form Builder</button>
           <button @click="navigateWithinClass('/coach/progress')"      class="rh-nav-btn" :class="{ 'rh-nav-active': route.path === '/coach/progress' }">Class Progress</button>
           <button @click="navigateWithinClass('/coach/announcements')" class="rh-nav-btn" :class="{ 'rh-nav-active': route.path === '/coach/announcements' }">Announcements</button>
+          <NuxtLink to="/coach/classes" class="rh-nav-btn" exact-active-class="rh-nav-active">Class Management</NuxtLink>
         </nav>
       </div>
 
