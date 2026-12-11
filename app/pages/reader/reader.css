@@ -1,12 +1,10 @@
 /* ============================================================
    ReadingHuddle — Reader Pages Shared CSS
    Exact port of the HTML reference
-   Fonts: Arial (base), sans-serif(fallback), Tahoma (dyslexia)
+   Fonts: Arial (base), Tahoma (dyslexia, when available)
 
    Imported in home.vue, forms.vue, decor.vue, index.vue
    ============================================================ */
-
-@import url('https://fonts.googleapis.com/css2?family=Tahoma:wght@400;700&display=swap');
 
 /* ---------- CSS Variables ---------- */
 :root {
