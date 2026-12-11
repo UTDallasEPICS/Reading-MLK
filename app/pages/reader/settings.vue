@@ -198,7 +198,7 @@ watch(settings, (newSettings) => {
             :disabled="savingEmail"
             class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm py-3 rounded-xl shadow-md transition active:scale-95 disabled:opacity-50"
           >
-            {{ savingEmail ? 'Updating...' : 'Update Email ✉️' }}
+            {{ savingEmail ? 'Updating...' : 'Update Email' }}
           </button>
         </div>
       </div>

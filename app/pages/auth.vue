@@ -91,7 +91,7 @@ async function sendMagicLink(callbackURL: string) {
   if (error) {
     toast.add({
       title: 'Error',
-      description: 'We could not send the magic link. Please try again.',
+      description: 'We could not send the sign-in link. Please try again.',
       color: 'error',
     })
     return false
@@ -129,7 +129,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
     if (success) {
       toast.add({
         title: 'Check your email',
-        description: 'Your account was created. We sent you a magic sign-in link.',
+        description: 'Your account was created. We sent you a sign-in link.',
         color: 'success',
       })
     }
@@ -168,7 +168,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
     if (success) {
       toast.add({
         title: 'Check your email',
-        description: 'We sent you a magic sign-in link.',
+        description: 'We sent you a sign-in link.',
         color: 'success',
       })
     }
@@ -210,7 +210,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
           />
 
           <h1 class="text-4xl sm:text-5xl font-black text-[#0f1730] mb-3 tracking-tight">
-            Magic Login
+            {{ isNewUser ? 'Create an account' : 'Sign in' }}
           </h1>
 
           <p class="text-lg font-bold text-[#70798c] mb-8">
@@ -338,7 +338,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
               size="xl"
               class="w-full justify-center rounded-2xl h-14 text-xl font-black bg-[#0d1735] hover:bg-[#132149] text-white shadow-xl"
             >
-              {{ isNewUser ? 'Create Account ✨' : 'Send Magic Link' }}
+              {{ isNewUser ? 'Create Account ✨' : 'Send sign-in link' }}
             </UButton>
           </UForm>
 

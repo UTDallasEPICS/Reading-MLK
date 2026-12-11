@@ -33,7 +33,7 @@ export const studentCreateSchema = z.object({
 })
 
 export const studentUpdateSchema = z.object({
-  name: z.string('Invalid Name').min(1).max(35).optional(),
+  name: z.string('Invalid Name').trim().min(1).max(35).optional(),
   settings: z
     .object(
       {

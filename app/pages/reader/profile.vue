@@ -6,7 +6,7 @@
 
   definePageMeta({ ssr: false })
 
-  const { setStudent, saveSettings } = useCurrentStudent()
+  const { student: currentStudent, setStudent, saveSettings } = useCurrentStudent()
 
   const students = ref<Student[]>([])
   const loadingStudents = ref(true)
@@ -54,6 +54,36 @@
   async function selectStudent(selectedStudent: Student) {
     setStudent(selectedStudent)
     await navigateTo('/reader')
+  }
+
+  const editingId = ref<number | null>(null)
+  const editedName = ref('')
+  const savingName = ref(false)
+  const renameError = ref('')
+
+  function editName(reader: Student) {
+    editingId.value = reader.id
+    editedName.value = reader.name
+    renameError.value = ''
+  }
+
+  async function saveName(reader: Student) {
+    if (savingName.value || !editedName.value.trim()) return
+    savingName.value = true
+    renameError.value = ''
+    try {
+      const updated = await $fetch<Student>(`/api/student/${reader.id}`, {
+        method: 'PUT',
+        body: { name: editedName.value.trim() },
+      })
+      reader.name = updated.name
+      if (currentStudent.value?.id === reader.id) setStudent(updated)
+      editingId.value = null
+    } catch {
+      renameError.value = 'Could not save the name. Please try again.'
+    } finally {
+      savingName.value = false
+    }
   }
 
   async function createStudent() {
@@ -120,26 +150,38 @@
 
         <template v-else>
           <div class="mb-8 flex flex-wrap items-start justify-center gap-6">
-            <button
-              v-for="(student, index) in students"
-              :key="student.id"
-              @click="selectStudent(student)"
-              class="group flex flex-col items-center"
-            >
-              <div
-                class="flex h-32 w-32 items-center justify-center rounded-[2rem] bg-gradient-to-br p-2 shadow-lg transition-transform duration-200 group-hover:scale-105 group-active:scale-95"
-                :class="getCardColor(index)"
+            <div v-for="(student, index) in students" :key="student.id" class="flex flex-col items-center gap-2">
+              <button
+                @click="selectStudent(student)"
+                class="group flex flex-col items-center"
               >
-                <PetSprite
-                  :type="getStudentPet(student)"
-                  :stage="0"
-                  :alt="`${student.name}'s ${petNames[getStudentPet(student)]}`"
-                />
-              </div>
-              <span class="mt-3 text-xl font-black text-[#111827]">
-                {{ student.name }}
-              </span>
-            </button>
+                <div
+                  class="flex h-32 w-32 items-center justify-center rounded-[2rem] bg-gradient-to-br p-2 shadow-lg transition-transform duration-200 group-hover:scale-105 group-active:scale-95"
+                  :class="getCardColor(index)"
+                >
+                  <PetSprite
+                    :type="getStudentPet(student)"
+                    :stage="0"
+                    :alt="`${student.name}'s ${petNames[getStudentPet(student)]}`"
+                  />
+                </div>
+                <span class="mt-3 text-xl font-black text-[#111827]">
+                  {{ student.name }}
+                </span>
+              </button>
+              <form v-if="editingId === student.id" class="grid w-44 gap-2 text-sm" @submit.prevent="saveName(student)">
+                <label :for="`name-${student.id}`">Student name *</label>
+                <input :id="`name-${student.id}`" v-model="editedName" maxlength="35" required
+                  class="rounded-lg border border-gray-400 bg-white px-2 py-1 text-gray-900">
+                <div class="flex justify-center gap-4">
+                  <button class="font-bold text-indigo-700" :disabled="savingName || !editedName.trim()">Save</button>
+                  <button type="button" :disabled="savingName" @click="editingId = null">Cancel</button>
+                </div>
+                <p v-if="renameError" role="alert" class="text-red-700">{{ renameError }}</p>
+              </form>
+              <button v-else type="button" class="text-sm font-semibold text-indigo-700"
+                :disabled="savingName" :aria-label="`Edit name for ${student.name}`" @click="editName(student)">Edit name</button>
+            </div>
 
             <button @click="showCreateForm = true" class="group flex flex-col items-center">
               <div

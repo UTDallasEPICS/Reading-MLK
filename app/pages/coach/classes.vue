@@ -57,9 +57,9 @@ async function save(section: 'class' | 'school') {
         </div>
       </article>
     </div>
-    <form v-if="profile" class="form-card class-form" @submit.prevent="save('school')">
+    <form v-if="profile?.tag.startsWith('teacher')" class="form-card class-form" @submit.prevent="save('school')">
       <h3 class="text-xl font-bold">Your school information</h3>
-      <p v-if="profile.tag.startsWith('teacher')">School changes are sent for teacher verification.</p>
+      <p>School changes are sent for teacher verification.</p>
       <label class="field">School * <input v-model="school.school" maxlength="160" required></label>
       <label class="field">School district * <input v-model="school.district" maxlength="160" required></label>
       <label class="field">ZIP code * <input v-model="school.zipcode" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>

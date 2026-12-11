@@ -1,6 +1,6 @@
 <!-- layouts/coach.vue -->
 <script setup lang="ts">
-const sidebarHidden = useCookie<boolean>('sidebar-hidden', { default: () => false })
+const savedSidebarHidden = useCookie<boolean>('sidebar-hidden', { default: () => false })
 const route = useRoute()
 const { data: coachProfile } = await useFetch<{ tag: string; verified: boolean } | null>('/api/coach/profile')
 const selectedClassToken = useCookie<string | null>('selected-class-token', {
@@ -12,6 +12,18 @@ const routeClassToken = computed(() => {
 })
 
 const { data: classes } = await useFetch('/api/admin/classes')
+const creatingFirstClass = computed(() => route.path === '/coach/create-class' && classes.value?.length === 0)
+const setupSidebarHidden = ref(true)
+watch(creatingFirstClass, () => { setupSidebarHidden.value = true })
+
+const sidebarHidden = computed({
+  get: () => creatingFirstClass.value ? setupSidebarHidden.value : savedSidebarHidden.value,
+  set(hidden: boolean) {
+    if (creatingFirstClass.value) setupSidebarHidden.value = hidden
+    else savedSidebarHidden.value = hidden
+  },
+})
+
 const currentClass = computed(() => classes.value?.find(item =>
   item.joinToken === (routeClassToken.value || selectedClassToken.value)
 ))
@@ -38,10 +50,7 @@ function navigateWithinClass(path: string) {
       <div class="rh-sidebar-inner">
         <div class="rh-logo">
           <img src="/logo.png" alt="Reading Huddle" class="rh-logo-image" />
-          <div>
-            <div class="rh-logo-name">Reading<span class="rh-logo-accent">Huddle</span></div>
-            <div class="rh-logo-sub">Reading Coach Portal</div>
-          </div>
+          <div class="rh-logo-sub">Reading Coach Portal</div>
         </div>
 
         <p class="rh-nav-label">Reading Coach Tools</p>

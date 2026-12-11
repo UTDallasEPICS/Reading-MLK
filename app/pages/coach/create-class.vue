@@ -13,12 +13,13 @@ useHead({
 const router = useRouter()
 
 const { data: profile } = await useFetch('/api/coach/profile')
+const classTypesByPurpose: Record<string, string> = { studygroup: 'Study Group', other: 'Other' }
 const form = reactive({
   name: '',
-  type: 'Teacher',
-  school: profile.value?.school ?? '',
-  district: profile.value?.district ?? '',
-  zipcode: profile.value?.zipcode ?? '',
+  type: classTypesByPurpose[profile.value?.tag ?? ''] ?? 'Teacher',
+  school: '',
+  district: '',
+  zipcode: '',
 })
 
 const isSubmitting = ref(false)
@@ -29,16 +30,12 @@ const selectedClassToken = useCookie<string | null>('selected-class-token', {
 
 const isTeacherClassroom = computed(() => form.type === 'Teacher')
 
-watch(
-  () => form.type,
-  (newType) => {
-    if (newType !== 'Teacher') {
-      form.school = ''
-      form.district = ''
-      form.zipcode = ''
-    }
-  }
-)
+watch(profile, (saved) => {
+  if (!saved) return
+  form.school ||= saved.school ?? ''
+  form.district ||= saved.district ?? ''
+  form.zipcode ||= saved.zipcode ?? ''
+}, { immediate: true })
 
 async function createClass() {
   submissionError.value = ''
@@ -47,7 +44,7 @@ async function createClass() {
   try {
     const classroom = await $fetch<{ joinToken: string; name: string }>('/api/admin/classes', {
       method: 'POST',
-      body: form,
+      body: isTeacherClassroom.value ? { ...form } : { name: form.name, type: form.type },
     })
 
     selectedClassToken.value = classroom.joinToken

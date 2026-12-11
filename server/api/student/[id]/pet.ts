@@ -13,11 +13,12 @@ import type { Prisma } from '~~/prisma/generated/client'
 
 const careSchema = z.object({ action: z.enum(['feed', 'water']) })
 
-function careLevel(value: unknown) {
+function careLevel(value: unknown, levelAfterCare: unknown, now = Date.now()) {
   const timestamp = typeof value === 'string' ? Date.parse(value) : NaN
   if (!Number.isFinite(timestamp)) return 100
-  const elapsedFiveMinuteIntervals = Math.floor(Math.max(0, Date.now() - timestamp) / 300_000)
-  return Math.max(15, 100 - elapsedFiveMinuteIntervals * 2.5)
+  const elapsedTenMinuteIntervals = Math.floor(Math.max(0, now - timestamp) / 600_000)
+  const startingLevel = typeof levelAfterCare === 'number' ? levelAfterCare : 100
+  return Math.max(15, startingLevel - elapsedTenMinuteIntervals * 5)
 }
 
 function responseFor(student: { exp: number; settings: unknown; _count: { Submissions: number } }) {
@@ -36,8 +37,8 @@ function responseFor(student: { exp: number; settings: unknown; _count: { Submis
     stage,
     stageName: petStageNames[stage],
     nextStageAt: nextPetStageAt(stage),
-    hunger: careLevel(rawPet.fedAt),
-    thirst: careLevel(rawPet.wateredAt),
+    hunger: careLevel(rawPet.fedAt, rawPet.foodAfterCare),
+    thirst: careLevel(rawPet.wateredAt, rawPet.waterAfterCare),
     xp: student.exp,
   }
 }
@@ -48,12 +49,16 @@ export default defineEventHandler(async (event) => {
   if (!Number.isSafeInteger(id) || id <= 0)
     throw createError({ statusCode: 400, statusMessage: 'Invalid student' })
 
-  const student = await prisma.student.findFirst({
+  const query = {
     where: { id, parentUserId: session.user.id },
     select: { exp: true, settings: true, _count: { select: { Submissions: true } } },
-  })
-  if (!student) throw createError({ statusCode: 404, statusMessage: 'Student not found' })
-  if (event.method === 'GET') return responseFor(student)
+  } as const
+  const missingStudent = () => createError({ statusCode: 404, statusMessage: 'Student not found' })
+  if (event.method === 'GET') {
+    const student = await prisma.student.findFirst(query)
+    if (!student) throw missingStudent()
+    return responseFor(student)
+  }
   if (event.method !== 'POST')
     throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
 
@@ -61,26 +66,38 @@ export default defineEventHandler(async (event) => {
   if (!body.success) throw createError({ statusCode: 400, statusMessage: 'Invalid pet action' })
   const action = body.data.action as PetAction
   const cost = petCareCosts[action]
-  if (student.exp < cost)
-    throw createError({ statusCode: 400, statusMessage: `You need ${cost} XP` })
+  return prisma.$transaction(async tx => {
+    const student = await tx.student.findFirst(query)
+    if (!student) throw missingStudent()
+    if (student.exp < cost)
+      throw createError({ statusCode: 400, statusMessage: `You need ${cost} XP` })
 
-  const settings = (
-    student.settings && typeof student.settings === 'object' ? student.settings : {}
-  ) as Prisma.JsonObject
-  const currentPet = (
-    settings.pet && typeof settings.pet === 'object' ? settings.pet : {}
-  ) as Prisma.JsonObject
-  const pet = {
-    ...currentPet,
-    type: isPetType(currentPet.type) ? currentPet.type : 'cat',
-    ...(action === 'feed'
-      ? { fedAt: new Date().toISOString() }
-      : { wateredAt: new Date().toISOString() }),
-  }
-  const updated = await prisma.student.update({
-    where: { id },
-    data: { exp: { decrement: cost }, settings: { ...settings, pet } },
-    select: { exp: true, settings: true, _count: { select: { Submissions: true } } },
+    const settings = (
+      student.settings && typeof student.settings === 'object' ? student.settings : {}
+    ) as Prisma.JsonObject
+    const currentPet = (
+      settings.pet && typeof settings.pet === 'object' ? settings.pet : {}
+    ) as Prisma.JsonObject
+    const feeding = action === 'feed'
+    const now = Date.now()
+    const level = feeding
+      ? careLevel(currentPet.fedAt, currentPet.foodAfterCare, now)
+      : careLevel(currentPet.wateredAt, currentPet.waterAfterCare, now)
+    if (level >= 100) throw createError({ statusCode: 400, statusMessage: 'This bar is already full' })
+    const nextLevel = Math.min(100, level + 10)
+    const timestamp = new Date(now).toISOString()
+    const pet = {
+      ...currentPet,
+      type: isPetType(currentPet.type) ? currentPet.type : 'cat',
+      ...(feeding
+        ? { fedAt: timestamp, foodAfterCare: nextLevel }
+        : { wateredAt: timestamp, waterAfterCare: nextLevel }),
+    }
+    const updated = await tx.student.update({
+      where: { id },
+      data: { exp: { decrement: cost }, settings: { ...settings, pet } },
+      select: { exp: true, settings: true, _count: { select: { Submissions: true } } },
+    })
+    return responseFor(updated)
   })
-  return responseFor(updated)
 })
