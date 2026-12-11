@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { appDialog } from '~/utils/app-dialog'
+
 import { onBeforeRouteLeave } from 'vue-router'
 
 definePageMeta({ ssr: false, layout: "coach" })
@@ -33,7 +35,7 @@ const saveDraftAndReturn = async () => {
     await saveDraft()
     builderSubTab.value = 'history'
   } catch (error) {
-    alert(error instanceof Error ? error.message : 'Your draft could not be saved. Please try again.')
+    appDialog(error instanceof Error ? error.message : 'Your draft could not be saved. Please try again.')
   }
 }
 
@@ -75,7 +77,7 @@ onBeforeRouteLeave(async () => {
   try {
     await saveDraft()
   } catch {
-    return window.confirm('The draft could not be saved. Leave this page anyway?')
+    return await appDialog('The draft could not be saved. Leave this page anyway?', true)
   }
 })
 
@@ -210,11 +212,11 @@ onBeforeUnmount(() => {
             <h4 class="date-label">{{ formStartDate && formEndDate ? 'From ' + formatDate(formStartDate) + ' to ' + formatDate(formEndDate) : 'Select dates' }}</h4>
           </div>
           <div>
-            <label class="field-label">Form Start Date</label>
+            <label class="field-label">Form Start Date *</label>
             <input v-model="formStartDate" :min="minimumScheduleDate()" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
           </div>
           <div>
-            <label class="field-label">Form End Date</label>
+            <label class="field-label">Form End Date {{ !editingFormId || publishedForms.find(f => f.id == editingFormId)?.endDate ? '*' : '' }}</label>
             <input v-model="formEndDate" :min="formStartDate > minimumScheduleDate() ? formStartDate : minimumScheduleDate()" type="date" class="input-base" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
           </div>
         </div>
@@ -222,7 +224,7 @@ onBeforeUnmount(() => {
         <!-- Title + preview date -->
         <div class="title-row">
           <div class="flex-grow">
-            <label class="field-label">Form Title</label>
+            <label class="field-label">Form Title *</label>
             <input v-model="formTitle" type="text" placeholder="e.g. Kindness & Math Challenge" class="input-title" data-builder-field="true" @keydown.enter.prevent="handleBuilderEnter" />
           </div>
         </div>

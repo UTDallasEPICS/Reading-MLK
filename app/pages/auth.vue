@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { appDialog } from '~/utils/app-dialog'
+
 definePageMeta({ ssr: false })
 
 import { z } from 'zod'
@@ -13,7 +15,7 @@ const router = useRouter()
 
 onMounted(() => {
   if (route.query.emailChanged) {
-    alert('Your email was successfully updated. Please sign in again.')
+    appDialog('Your email was successfully updated. Please sign in again.')
 
     const newQuery = { ...route.query }
     delete newQuery.emailChanged
@@ -219,7 +221,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
           <UForm :schema="schema" :state="state" @submit="handleSubmit" class="space-y-5 text-left">
             <UFormField
               name="email"
-              label="Email Address"
+              label="Email Address" required
               :ui="{ label: 'text-[#5c6475] font-bold text-sm tracking-wide' }"
             >
               <UInput
@@ -237,7 +239,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
             <UFormField
               v-if="isNewUser"
               name="name"
-              label="Your Name"
+              label="Your Name" required
               :ui="{ label: 'text-[#5c6475] font-bold text-sm tracking-wide' }"
             >
               <UInput
@@ -262,7 +264,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
                 />
 
                 <label for="tos" class="text-sm text-[#5c6475]">
-                  I agree to the
+                  * I agree to the
                   <a ref="waiverTrigger" href="/terms" class="text-[#0d1735] font-bold underline hover:text-blue-700"
                   @click.prevent="showTos = true">Release and Waiver of Liability</a>
                 </label>
@@ -315,7 +317,7 @@ async function handleSubmit(_event: FormSubmitEvent<any>) {
                         </section>
                         <section>
                           <h3 class="mb-2 font-semibold text-slate-900">6. Other</h3>
-                          <p>As a Participant, I expressly agree that this Release is intended to be as broad and inclusive as permitted. I agree that in the event that any clause or provision of this Release is deemed invalid, the enforceability of the remaining provisions of this Release shall not be affected. I agree to indemnify, defend, and hold harmless FOMLK, and its directors, officers, employees, agents, subsidiaries and affiliates from and against any and all losses, injuries, claims, demands, liabilities, obligations, suits, penalties, forfeitures, costs or expenses of every kind including but not limited to attorney’s fees, arising out of participation in FOMLK activities.</p>
+                          <p>As a Participant, I expressly agree that this Release is intended to be as broad and inclusive as permitted. I agree that in the event that any clause or provision of this Release is deemed invalid, the enforceability of the remaining provisions of this Release shall not be affected. * I agree to indemnify, defend, and hold harmless FOMLK, and its directors, officers, employees, agents, subsidiaries and affiliates from and against any and all losses, injuries, claims, demands, liabilities, obligations, suits, penalties, forfeitures, costs or expenses of every kind including but not limited to attorney’s fees, arising out of participation in FOMLK activities.</p>
                         </section>
                         <p class="rounded-xl bg-indigo-50 p-4 font-medium text-slate-700">By clicking the checkbox, I express my understanding and intent to enter into this Release and Waiver of Liability willingly and voluntarily.</p>
                       </div>

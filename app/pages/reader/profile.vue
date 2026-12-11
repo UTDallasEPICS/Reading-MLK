@@ -161,7 +161,8 @@
 
             <div class="grid items-stretch gap-8 md:grid-cols-[1fr_20rem]">
               <div class="text-left">
-                <input
+                <label for="child-name" class="font-bold">Child name *</label>
+                <input id="child-name" required
                   v-model="name"
                   type="text"
                   placeholder="Child name"
@@ -170,7 +171,7 @@
 
                 <div class="mt-5 space-y-2">
                   <p class="text-sm font-bold tracking-widest text-gray-400 uppercase">
-                    Choose a progress pet
+                    Choose a progress pet *
                   </p>
                   <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <button

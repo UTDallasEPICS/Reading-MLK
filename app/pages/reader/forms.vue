@@ -389,10 +389,10 @@
             @submit.prevent="joinClass"
           >
             <label for="class-code" class="font-bold" style="color: var(--brand-dark)"
-              >Join a class</label
+              >Join a class *</label
             >
             <input
-              id="class-code"
+              id="class-code" required
               v-model="joinToken"
               type="text"
               minlength="5"

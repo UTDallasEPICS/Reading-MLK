@@ -5,7 +5,7 @@ export async function ensureMlkClassExists() {
   return await prisma.class.upsert({
     where: { joinToken: MLK_CLASS_CODE },
     update: {},
-    create: { name: 'MLK', joinToken: MLK_CLASS_CODE },
+    create: { name: 'Reading Huddle Varsity', joinToken: MLK_CLASS_CODE },
     select: { id: true },
   })
 }

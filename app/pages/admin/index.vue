@@ -75,7 +75,7 @@ const statistics = computed<DashboardStatistic[]>(() => [
   {
     label: 'Non-Teacher Coaches',
     value: dashboardData.value?.totalNonTeacherCoaches ?? '--',
-    detail: 'Study groups, community groups, and others',
+    detail: 'Study groups and others',
     icon: 'group',
     positive: false,
   },

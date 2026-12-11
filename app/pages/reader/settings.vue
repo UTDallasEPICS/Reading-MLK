@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { appDialog } from '~/utils/app-dialog'
+
 
 import { authClient } from '~/utils/auth-client'
 
@@ -44,10 +46,10 @@ async function changeEmail() {
       },
     })
 
-    alert('Check your new email to confirm the change.')
+    appDialog('Check your new email to confirm the change.')
     newEmail.value = ''
   } catch (error: any) {
-    alert(error?.data?.statusMessage || 'Failed to request email change')
+    appDialog(error?.data?.statusMessage || 'Failed to request email change')
     console.error('Failed to request email change:', error)
   } finally {
     savingEmail.value = false
@@ -180,12 +182,12 @@ watch(settings, (newSettings) => {
         <label
           class="block text-[10px] font-black text-gray-600 uppercase tracking-widest mb-1.5"
         >
-          Change Email
+          New email address *
         </label>
 
         <div class="p-3 bg-gray-50 rounded-xl space-y-3">
           <input
-            v-model="newEmail"
+            v-model="newEmail" required
             type="email"
             placeholder="Enter new email"
             class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 placeholder:text-gray-500 outline-none focus:border-indigo-500"
@@ -201,7 +203,9 @@ watch(settings, (newSettings) => {
         </div>
       </div>
 
-      <!-- LOGOUT -->
+      <NuxtLink to="/" class="block text-center font-semibold text-indigo-700 underline">
+        {{ settings.language === 'es' ? 'Volver al portal' : 'Back to Portal' }}
+      </NuxtLink>
       <button
         @click="logout"
         class="w-full bg-red-500 hover:bg-red-600 text-white font-bold text-base py-3 rounded-xl shadow-lg transition active:scale-95 mt-2"

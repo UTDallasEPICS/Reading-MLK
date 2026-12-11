@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { appDialog } from '~/utils/app-dialog'
+
 import { authClient } from '~/utils/auth-client'
 
 definePageMeta({
@@ -73,7 +75,7 @@ async function submit() {
 }
 
 async function removeAdminPrivilege(admin: { id: string; name: string }) {
-  if (!window.confirm(`Change ${admin.name}'s role from admin to coach? They will be signed out.`)) return
+  if (!await appDialog(`Change ${admin.name}'s role from admin to coach? They will be signed out.`, true)) return
 
   changingPrivilegeFor.value = admin.id
   statusMessage.value = ''
@@ -112,7 +114,7 @@ async function removeAdminPrivilege(admin: { id: string; name: string }) {
         </label>
 
         <label>
-          <span>Email</span>
+          <span>Email *</span>
           <input v-model="email" required type="email" autocomplete="email">
         </label>
 
